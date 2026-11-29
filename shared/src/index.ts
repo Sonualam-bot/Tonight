@@ -52,3 +52,47 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 
   return null;
 }
+
+/** Why a join was refused. Each one maps to its own message on B's screen. */
+export type JoinRefusal =
+  | "code_not_found"
+  | "code_expired"
+  | "code_already_used"
+  | "invite_ended"
+  | "own_invite"
+  | "already_paired";
+
+/** Response body of `POST /pairs`. */
+export type CreatePairResponse = {
+  playerToken: string;
+  inviteCode: string;
+  /** ISO 8601 time, e.g. "2026-11-27T21:10:00.000Z". Dates travel as text in JSON. */
+  inviteCodeExpiresAt: string;
+};
+
+/** Request body of `POST /pairs/join`. */
+export type JoinPairRequest = {
+  code: string;
+  existingToken: string | null;
+};
+
+/** Response body of `POST /pairs/join`. */
+export type JoinPairResponse =
+  | { ok: true; playerToken: string }
+  | { ok: false; reason: JoinRefusal | "invalid_request" };
+
+/**
+ * Checks that an HTTP body is a valid JoinPairRequest. Never throws.
+ *
+ * @param data - The parsed JSON body, of unknown shape.
+ * @returns The validated request, or `null` if the shape is wrong.
+ */
+export function parseJoinPairRequest(data: unknown): JoinPairRequest | null {
+  if (typeof data !== "object" || data === null) return null;
+  const body = data as Record<string, unknown>;
+
+  if (typeof body.code !== "string") return null;
+  if (body.existingToken !== null && typeof body.existingToken !== "string") return null;
+
+  return { code: body.code, existingToken: body.existingToken };
+}

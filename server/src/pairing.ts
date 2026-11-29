@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { JoinRefusal } from "@tonight/shared";
 import type { Pair } from "./pair.ts";
 import type { PairStore } from "./pair-store.ts";
 import { generateInviteCode, normalizeInviteCode } from "./invite-code.ts";
@@ -40,15 +41,6 @@ export function createInvite(store: PairStore, now: Date): CreatedInvite {
     inviteCodeExpiresAt: pair.inviteCodeExpiresAt,
   };
 }
-
-/** Why a join was refused. Each one maps to its own message on B's screen. */
-export type JoinRefusal =
-  | "code_not_found"
-  | "code_expired"
-  | "code_already_used"
-  | "invite_ended"
-  | "own_invite"
-  | "already_paired";
 
 /** Outcome of trying to join with a code. */
 export type JoinResult =
