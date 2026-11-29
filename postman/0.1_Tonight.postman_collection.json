@@ -1,0 +1,661 @@
+{
+  "info": {
+    "_postman_id": "2a6d484f-4741-43a9-a2b6-eac967675af2",
+    "name": "0.1_Tonight",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "17452120"
+  },
+  "item": [
+    {
+      "name": "01-create-pair",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/pairs",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs"]
+        }
+      },
+      "response": [
+        {
+          "name": "create-pair",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pairs",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs"]
+            }
+          },
+          "status": "Created",
+          "code": 201,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 11:59:29 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"playerToken\": \"d2ca8af0-a228-4062-a364-8405eacc066e\",\n    \"inviteCode\": \"4RPKUB\",\n    \"inviteCodeExpiresAt\": \"2026-11-28T12:09:29.187Z\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "02-join-own-code",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": \"{{playerAToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "using own invite code to join",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": \"{{playerAToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "Conflict",
+          "code": 409,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:22:25 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": false,\n    \"reason\": \"own_invite\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "03-join-success",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "success on join",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:24:52 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": true,\n    \"playerToken\": \"714ab1f3-1109-415a-a898-67e84f8ff053\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "04-Join-already-used",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "join already used",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": \"{{inviteCode}}\",\n    \"existingToken\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "Conflict",
+          "code": 409,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:32:26 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": false,\n    \"reason\": \"code_already_used\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "05-Join-unknown",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": \"000000\",\n    \"existingToken\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "join-using-unknown code",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": \"000000\",\n    \"existingToken\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:33:35 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": false,\n    \"reason\": \"code_not_found\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "06-join-lowercase",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": \"8cfb25\",\n    \"existingToken\": null\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "join-with-lowercase-code",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": \"8cfb25\",\n    \"existingToken\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "OK",
+          "code": 200,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:36:22 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": true,\n    \"playerToken\": \"f3212e7e-7f56-4f0e-87d0-6e31b019d626\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "08-Join-wrong-shape",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": 123\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "join-wrong-body-shape",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": 123\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:38:57 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": false,\n    \"reason\": \"invalid_request\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "09-Join-wrong-route",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    \"code\": 123\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/none",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "none"]
+        }
+      },
+      "response": [
+        {
+          "name": "join-using-wrong-route",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    \"code\": 123\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/none",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "none"]
+            }
+          },
+          "status": "Not Found",
+          "code": 404,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:40:25 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"error\": \"not_found\"\n}"
+        }
+      ]
+    },
+    {
+      "name": "07-join-using-not-json-body",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n    code: 123\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/pairs/join",
+          "host": ["{{baseUrl}}"],
+          "path": ["pairs", "join"]
+        }
+      },
+      "response": [
+        {
+          "name": "join-using-not-json",
+          "originalRequest": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n    code: 123\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/pairs/join",
+              "host": ["{{baseUrl}}"],
+              "path": ["pairs", "join"]
+            }
+          },
+          "status": "Bad Request",
+          "code": 400,
+          "_postman_previewlanguage": null,
+          "header": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "key": "Date",
+              "value": "Sat, 28 Nov 2026 12:41:49 GMT"
+            },
+            {
+              "key": "Connection",
+              "value": "keep-alive"
+            },
+            {
+              "key": "Keep-Alive",
+              "value": "timeout=5"
+            },
+            {
+              "key": "Transfer-Encoding",
+              "value": "chunked"
+            }
+          ],
+          "cookie": [],
+          "body": "{\n    \"ok\": false,\n    \"reason\": \"invalid_request\"\n}"
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [""]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "packages": {},
+        "requests": {},
+        "exec": [
+          "console.log(\"01 status:\", pm.response.code);",
+          "console.log(\"01 body:\", pm.response.text());",
+          "",
+          "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+          "",
+          "if (pm.response.code === 201) {",
+          "  const body = pm.response.json();",
+          "  pm.collectionVariables.set(\"inviteCode\", body.inviteCode);",
+          "  pm.collectionVariables.set(\"playerAToken\", body.playerToken);",
+          "  console.log(\"saved inviteCode:\", pm.collectionVariables.get(\"inviteCode\"));",
+          "}",
+          "",
+          "console.log(\"03 status:\", pm.response.code);",
+          "",
+          "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+          "",
+          "if (pm.response.code === 200) {",
+          "  const body = pm.response.json();",
+          "  pm.collectionVariables.set(\"playerBToken\", body.playerToken);",
+          "  console.log(\"saved playerBToken:\", pm.collectionVariables.get(\"playerBToken\"));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "playerAToken",
+      "value": ""
+    },
+    {
+      "key": "playerBToken",
+      "value": ""
+    },
+    {
+      "key": "inviteCode",
+      "value": ""
+    }
+  ]
+}
