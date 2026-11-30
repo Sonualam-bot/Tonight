@@ -20,7 +20,8 @@ const socketServer = new WebSocketServer({
   maxPayload: MAX_MESSAGE_BYTES,
 });
 
-socketServer.on("connection", handleConnection);
+// Same store as the HTTP endpoints: a token issued over HTTP is known to the WebSocket.
+socketServer.on("connection", (socket) => handleConnection(socket, store));
 
 httpServer.on("listening", () => {
   console.log(`Server listening on http://localhost:${PORT}`);

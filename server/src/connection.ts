@@ -1,14 +1,16 @@
 import type { WebSocket } from "ws";
 import { parseClientMessage } from "@tonight/shared";
 import { handleMessage } from "./handle-message.ts";
+import type { PairStore } from "./pair-store.ts";
 import { sendMessage } from "./send.ts";
 
 /**
  * Wires up the events for one client connection.
  *
  * @param socket - The newly connected client.
+ * @param store - Where pairs are kept, shared with the HTTP endpoints.
  */
-export function handleConnection(socket: WebSocket): void {
+export function handleConnection(socket: WebSocket, store: PairStore): void {
   console.log("client connected");
 
   socket.on("message", (raw) => {
@@ -19,7 +21,7 @@ export function handleConnection(socket: WebSocket): void {
       return;
     }
 
-    sendMessage(socket, handleMessage(message));
+    sendMessage(socket, handleMessage(message, store));
   });
 
   socket.on("error", (error) => {

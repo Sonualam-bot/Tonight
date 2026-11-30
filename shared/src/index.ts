@@ -24,6 +24,10 @@ export type ServerMessage =
   | {
       type: "error";
       reason: "invalid_message";
+    }
+  | {
+      /** The token is not known: wiped by a restart, or never valid. The client should forget it. */
+      type: "unknown_player";
     };
 
 /**
