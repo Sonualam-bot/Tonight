@@ -9,14 +9,28 @@ import type { PairStore } from "./pair-store.ts";
  * @param store - Where pairs are kept.
  * @returns The fact to send back to the client.
  */
-export function handleMessage(message: ClientMessage, store: PairStore): ServerMessage {
+export function handleMessage(
+  message: ClientMessage,
+  store: PairStore,
+): ServerMessage {
   switch (message.type) {
     case "hello": {
       const pair = store.findPairByPlayerToken(message.playerToken);
       if (pair === undefined) return { type: "unknown_player" };
 
-      // Placeholder until presence is tracked (roadmap step 5). Not shown in the UI yet.
-      return { type: "pair_state", status: pair.status, partnerOnline: false };
+      return {
+        type: "pair_state",
+        status: pair.status,
+        // Placeholder until presence is tracked (roadmap step 5). Not shown in the UI yet.
+        partnerOnline: false,
+        invite:
+          pair.status === "waiting_for_partner"
+            ? {
+                code: pair.inviteCode,
+                expiresAt: pair.inviteCodeExpiresAt.toISOString(),
+              }
+            : null,
+      };
     }
   }
 }

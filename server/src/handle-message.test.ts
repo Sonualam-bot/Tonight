@@ -11,12 +11,19 @@ describe("handleMessage: hello", () => {
     const store = createInMemoryPairStore();
     const invite = createInvite(store, NOW);
 
-    const reply = handleMessage({ type: "hello", playerToken: invite.playerToken }, store);
+    const reply = handleMessage(
+      { type: "hello", playerToken: invite.playerToken },
+      store,
+    );
 
     expect(reply).toEqual({
       type: "pair_state",
       status: "waiting_for_partner",
       partnerOnline: false,
+      invite: {
+        code: invite.inviteCode,
+        expiresAt: invite.inviteCodeExpiresAt.toISOString(),
+      },
     });
   });
 
@@ -26,11 +33,25 @@ describe("handleMessage: hello", () => {
     const join = joinWithCode(store, invite.inviteCode, null, NOW);
     if (!join.ok) throw new Error("setup failed: join was refused");
 
-    const replyToA = handleMessage({ type: "hello", playerToken: invite.playerToken }, store);
-    const replyToB = handleMessage({ type: "hello", playerToken: join.playerToken }, store);
+    const replyToA = handleMessage(
+      { type: "hello", playerToken: invite.playerToken },
+      store,
+    );
+    const replyToB = handleMessage(
+      { type: "hello", playerToken: join.playerToken },
+      store,
+    );
 
-    expect(replyToA).toMatchObject({ type: "pair_state", status: "paired" });
-    expect(replyToB).toMatchObject({ type: "pair_state", status: "paired" });
+    expect(replyToA).toMatchObject({
+      type: "pair_state",
+      status: "paired",
+      invite: null,
+    });
+    expect(replyToB).toMatchObject({
+      type: "pair_state",
+      status: "paired",
+      invite: null,
+    });
   });
 
   it("reports a pair that has ended", () => {
@@ -39,15 +60,25 @@ describe("handleMessage: hello", () => {
     const pair = store.findPairByPlayerToken(invite.playerToken)!;
     store.savePair({ ...pair, status: "ended", endedAt: NOW });
 
-    const reply = handleMessage({ type: "hello", playerToken: invite.playerToken }, store);
+    const reply = handleMessage(
+      { type: "hello", playerToken: invite.playerToken },
+      store,
+    );
 
-    expect(reply).toMatchObject({ type: "pair_state", status: "ended" });
+    expect(reply).toMatchObject({
+      type: "pair_state",
+      status: "ended",
+      invite: null,
+    });
   });
 
   it("tells the client it is unknown when the token matches no pair", () => {
     const store = createInMemoryPairStore();
 
-    const reply = handleMessage({ type: "hello", playerToken: "not-a-real-token" }, store);
+    const reply = handleMessage(
+      { type: "hello", playerToken: "not-a-real-token" },
+      store,
+    );
 
     expect(reply).toEqual({ type: "unknown_player" });
   });

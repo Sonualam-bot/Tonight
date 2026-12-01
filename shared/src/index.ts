@@ -20,6 +20,8 @@ export type ServerMessage =
       type: "pair_state";
       status: PairStatus;
       partnerOnline: boolean;
+      /** The invite to share. Present only while waiting for a partner; null once paired or ended. */
+      invite: { code: string; expiresAt: string } | null;
     }
   | {
       type: "error";
