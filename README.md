@@ -73,6 +73,8 @@ Every row is a loading, empty, error or retry state that has to be designed, not
 
 ## Architecture
 
+Step-by-step data flows, with every file involved: [docs/how-it-works.md](docs/how-it-works.md).
+
 ### Server-authoritative state
 
 Clients send **intents**, the server sends back **facts**.

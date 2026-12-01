@@ -1,0 +1,165 @@
+# How it works
+
+How data moves through Tonight, with every file involved. This file is updated as each step of the roadmap lands.
+
+## File map
+
+### shared (types and validation used by both sides)
+
+| File | Job |
+|---|---|
+| `shared/src/index.ts` | Message types (`ClientMessage`, `ServerMessage`), HTTP body types, and the parse functions that turn untrusted input into typed values or `null`. |
+
+### server
+
+| File | Job |
+|---|---|
+| `server/src/index.ts` | Startup. Creates the store, the HTTP server and the WebSocket server, and wires them together. |
+| `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, catches unexpected errors as 500. |
+| `server/src/http/read-json-body.ts` | Reads a request body (max 4 KB) and parses it as JSON. Returns `undefined` if it cannot. |
+| `server/src/http/pair-routes.ts` | Translates between HTTP and pairing: validates the body, calls pairing, maps results to status codes. |
+| `server/src/http/send-json.ts` | Writes a status code and a JSON body to the response. |
+| `server/src/pairing.ts` | The pairing rules: create an invite, join with a code, every refusal reason. No HTTP, no sockets. |
+| `server/src/invite-code.ts` | Generates random invite codes and normalizes what people type. |
+| `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
+| `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
+| `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Replaced by SQLite in step 10. |
+| `server/src/connection.ts` | One WebSocket client: parses each message, replies, logs errors and closes. |
+| `server/src/handle-message.ts` | Decides the reply to a valid client message. Pure logic, no sockets. |
+| `server/src/send.ts` | Serializes a `ServerMessage` and sends it on a socket. |
+
+### client
+
+| File | Job |
+|---|---|
+| `client/src/main.tsx` | Mounts React into the page. |
+| `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
+| `client/src/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
+| `client/src/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
+| `client/src/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
+| `client/src/config.ts` | The server's WebSocket address. |
+| `client/vite.config.ts` | In dev, proxies `/pairs` to the server so the browser sees one origin (no CORS). |
+
+## Flow 1: Create a pair (`POST /pairs`)
+
+Player A asks for an invite. The server creates a pair with A in it and returns A's token and the code to share.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller (Postman, later the start screen)
+    participant RH as request-handler.ts
+    participant PR as pair-routes.ts
+    participant P as pairing.ts
+    participant IC as invite-code.ts
+    participant S as in-memory-pair-store.ts
+
+    C->>RH: POST /pairs
+    RH->>PR: handleCreatePair(store, now)
+    PR->>P: createInvite(store, now)
+    P->>IC: generateInviteCode() (until unused)
+    IC-->>P: "K7MQ2X"
+    P->>S: savePair({ id, inviteCode, playerAToken, status: waiting_for_partner, ... })
+    P-->>PR: { playerToken, inviteCode, inviteCodeExpiresAt: Date }
+    PR-->>RH: { status: 201, body: ...expiry as ISO string }
+    RH->>C: 201 { playerToken, inviteCode, inviteCodeExpiresAt }
+```
+
+Things to notice:
+- `now` is created once in `request-handler.ts` and passed down, so tests can pass a fixed time.
+- `pairing.ts` returns a `Date`; `pair-routes.ts` turns it into a string because JSON has no date type.
+- The code expires 10 minutes after creation.
+
+## Flow 2: Join a pair (`POST /pairs/join`)
+
+Player B types the code. The server checks it and either adds B to the pair or refuses with a reason.
+
+```mermaid
+sequenceDiagram
+    participant C as Caller (Postman, later the enter-code screen)
+    participant RH as request-handler.ts
+    participant RB as read-json-body.ts
+    participant PR as pair-routes.ts
+    participant P as pairing.ts
+    participant S as in-memory-pair-store.ts
+
+    C->>RH: POST /pairs/join { code, existingToken }
+    RH->>RB: readJsonBody(request)
+    RB-->>RH: unknown (or undefined if too big / not JSON)
+    RH->>PR: handleJoinPair(store, body, now)
+    PR->>PR: parseJoinPairRequest(body)
+    alt body has the wrong shape
+        PR-->>C: 400 { ok: false, reason: invalid_request }
+    end
+    PR->>P: joinWithCode(store, code, existingToken, now)
+    P->>S: findPairByInviteCode(normalized code)
+    alt a refusal applies
+        P-->>PR: { ok: false, reason }
+        PR-->>C: 404 / 409 / 410 { ok: false, reason }
+    else ok
+        P->>S: cancel B's own pending invite, if any
+        P->>S: savePair({ ...pair, playerBToken, status: paired })
+        P-->>PR: { ok: true, playerToken }
+        PR-->>C: 200 { ok: true, playerToken }
+    end
+```
+
+Refusals and their status codes (from `STATUS_BY_REFUSAL` in `pair-routes.ts`):
+
+| Reason | Status | Meaning |
+|---|---|---|
+| `code_not_found` | 404 | No pair has this code. |
+| `code_expired` | 410 | The code is older than 10 minutes. |
+| `invite_ended` | 410 | The pair was ended. |
+| `code_already_used` | 409 | Someone already joined with it. |
+| `own_invite` | 409 | You tried to join your own invite. |
+| `already_paired` | 409 | Your token is already in a paired pair. |
+
+B always gets a **fresh** token, so each token belongs to exactly one pair, forever.
+
+## Flow 3: Connect and say hello (WebSocket)
+
+A WebSocket connection is anonymous. The first thing the client sends is `hello` with its token, so the server knows who it is. This happens on every connect.
+
+```mermaid
+sequenceDiagram
+    participant UI as App.tsx
+    participant US as use-session.ts
+    participant PT as player-token.ts
+    participant CC as client connection.ts
+    participant SC as server connection.ts
+    participant HM as handle-message.ts
+    participant S as in-memory-pair-store.ts
+
+    UI->>US: useSession()
+    US->>PT: loadPlayerToken()
+    alt no token
+        US-->>UI: { kind: needs_pairing }
+    else token
+        US-->>UI: { kind: connecting }
+        US->>CC: connectToServer(url, handlers)
+        CC->>SC: WebSocket open
+        CC->>SC: { type: hello, playerToken }
+        SC->>SC: parseClientMessage(raw)
+        SC->>HM: handleMessage(message, store)
+        HM->>S: findPairByPlayerToken(token)
+        alt pair found
+            HM-->>SC: { type: pair_state, status, partnerOnline }
+            SC-->>CC: pair_state
+            CC-->>US: onMessage
+            US-->>UI: { kind: connected, pairState }
+        else no pair
+            HM-->>SC: { type: unknown_player }
+            SC-->>CC: unknown_player
+            CC-->>US: onMessage
+            US->>PT: forgetPlayerToken()
+            US-->>UI: { kind: needs_pairing }
+        end
+    end
+```
+
+Things to notice:
+- The reply never contains any token, so a partner can never learn the other's token.
+- Invalid JSON or an unknown message type gets `{ type: error, reason: invalid_message }`; the connection stays open.
+- When `startSession(token)` is called after Flow 1 or 2, the token changes in React state, the effect reruns, and this flow starts.
+- When the client closes on purpose (token changed, screen unmounted), `connection.ts` does not report it, so the session is not overwritten.
+- `partnerOnline` is always `false` until presence is tracked (step 5).
