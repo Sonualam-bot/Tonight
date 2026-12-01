@@ -1,15 +1,16 @@
-import { usePairState } from "./use-pair-state.ts";
+import { useSession } from "./use-session.ts";
 
 /** Root screen. Temporary: shows the raw pair state to prove the connection works. */
 export default function App() {
-  const pairState = usePairState();
+  const session = useSession();
 
-  if (pairState === null) return <p>Connecting...</p>;
+  if (session.kind === "connecting") return <p>Connecting...</p>;
+  if (session.kind === "needs_pairing") return <p>Start screen goes here</p>;
 
+  // partnerOnline stays hidden until presence is tracked.
   return (
     <main>
-      <p>Status: {pairState.status}</p>
-      <p>Partner online: {pairState.partnerOnline ? "yes" : "no"}</p>
+      <p>Status: {session.pairState.status}</p>
     </main>
   );
 }
