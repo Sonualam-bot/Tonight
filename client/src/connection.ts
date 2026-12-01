@@ -29,7 +29,7 @@ export function connectToServer(
 
   socket.addEventListener("open", () => handlers.onOpen());
   socket.addEventListener("close", () => {
-    if (!closedOnPurpose) handlers.onOpen();
+    if (!closedOnPurpose) handlers.onClose();
   });
   socket.addEventListener("message", (event) => {
     // The server is ours and only sends ServerMessage, so a cast is acceptable here.
