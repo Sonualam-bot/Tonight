@@ -20,11 +20,17 @@ export type Connection = {
  * @param handlers - Called on open, on each message, and on close.
  * @returns A connection to send messages on and close when done.
  */
-export function connectToServer(url: string, handlers: ConnectionHandlers): Connection {
+export function connectToServer(
+  url: string,
+  handlers: ConnectionHandlers,
+): Connection {
   const socket = new WebSocket(url);
+  let closedOnPurpose = false;
 
   socket.addEventListener("open", () => handlers.onOpen());
-  socket.addEventListener("close", () => handlers.onClose());
+  socket.addEventListener("close", () => {
+    if (!closedOnPurpose) handlers.onOpen();
+  });
   socket.addEventListener("message", (event) => {
     // The server is ours and only sends ServerMessage, so a cast is acceptable here.
     handlers.onMessage(JSON.parse(event.data) as ServerMessage);
@@ -32,6 +38,9 @@ export function connectToServer(url: string, handlers: ConnectionHandlers): Conn
 
   return {
     send: (message) => socket.send(JSON.stringify(message)),
-    close: () => socket.close(),
+    close: () => {
+      closedOnPurpose = true;
+      socket.close();
+    },
   };
 }

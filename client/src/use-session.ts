@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import type { ServerMessage } from "@tonight/shared";
 import { SERVER_URL } from "./config.ts";
 import { connectToServer } from "./connection.ts";
-import { forgetPlayerToken, loadPlayerToken } from "./player-token.ts";
+import {
+  forgetPlayerToken,
+  loadPlayerToken,
+  savePlayerToken,
+} from "./player-token.ts";
 
 /** The pair state as the server last reported it. */
 type PairState = Extract<ServerMessage, { type: "pair_state" }>;
@@ -18,18 +22,33 @@ export type Session =
   | { kind: "needs_pairing" }
   | { kind: "connected"; pairState: PairState };
 
+/** What useSession hands to the screens. */
+export type SessionHandle = {
+  session: Session;
+  startSession: (token: string) => void;
+};
+
 /**
  * Connects to the server for as long as the calling component is mounted.
  *
- * @returns The current session: connecting, needs pairing, or connected with the pair state.
+ * @returns The current session, and `startSession` to begin one with a token from the server
  */
-export function useSession(): Session {
+export function useSession(): SessionHandle {
   const [session, setSession] = useState<Session>(() =>
-    loadPlayerToken() === null ? { kind: "needs_pairing" } : { kind: "connecting" },
+    loadPlayerToken() === null
+      ? { kind: "needs_pairing" }
+      : { kind: "connecting" },
   );
 
+  const [token, setToken] = useState(() => loadPlayerToken());
+
+  const startSession = (newToken: string) => {
+    setSession({ kind: "connecting" });
+    setToken(newToken);
+    savePlayerToken(newToken);
+  };
+
   useEffect(() => {
-    const token = loadPlayerToken();
     if (token === null) return; // new player: no connection needed yet
 
     const connection = connectToServer(SERVER_URL, {
@@ -37,6 +56,7 @@ export function useSession(): Session {
       onMessage: (message) => {
         if (message.type === "unknown_player") {
           // The saved token is dead, so this is a new player again.
+          setToken(null);
           forgetPlayerToken();
           setSession({ kind: "needs_pairing" });
         }
@@ -49,7 +69,7 @@ export function useSession(): Session {
     });
 
     return () => connection.close();
-  }, []);
+  }, [token]);
 
-  return session;
+  return { session, startSession };
 }
