@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { handleConnection } from "./connection.ts";
 import { createRequestHandler } from "./http/request-handler.ts";
 import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
+import { pushPairStateToBoth } from "./notify-pair.ts";
 import { createPresence } from "./presence.ts";
 
 /** Port to listen on. Hosting platforms set `PORT`; defaults to 3000 locally. */
@@ -16,7 +17,19 @@ const MAX_MESSAGE_BYTES = 4096;
 
 const store = createInMemoryPairStore();
 const presence = createPresence<WebSocket>();
-const httpServer = createServer(createRequestHandler(store));
+
+/**
+ * After B joins over HTTP, pushes the new pair state to both partners,
+ * so A's waiting screen turns into "paired" without a reload.
+ *
+ * @param playerToken - B's new token.
+ */
+function tellPairAboutJoin(playerToken: string): void {
+  const pair = store.findPairByPlayerToken(playerToken);
+  if (pair !== undefined) pushPairStateToBoth(pair, presence);
+}
+
+const httpServer = createServer(createRequestHandler(store, tellPairAboutJoin));
 const socketServer = new WebSocketServer({
   server: httpServer,
   maxPayload: MAX_MESSAGE_BYTES,

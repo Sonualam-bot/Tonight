@@ -1,6 +1,7 @@
 import type { WebSocket } from "ws";
 import { parseClientMessage } from "@tonight/shared";
 import { handleMessage } from "./handle-message.ts";
+import { pushPairStateToPartner } from "./notify-pair.ts";
 import type { PairStore } from "./pair-store.ts";
 import type { Presence } from "./presence.ts";
 import { sendMessage } from "./send.ts";
@@ -32,12 +33,13 @@ export function handleConnection(
 
     const reply = handleMessage(message, store, presence);
 
+    sendMessage(socket, reply);
+
     // Only a known player is registered: an unknown token has no partner to tell.
     if (message.type === "hello" && reply.type === "pair_state") {
       identifyAs(message.playerToken);
+      tellPartner(message.playerToken);
     }
-
-    sendMessage(socket, reply);
   });
 
   socket.on("error", (error) => {
@@ -46,7 +48,10 @@ export function handleConnection(
   });
 
   socket.on("close", () => {
-    if (playerToken !== null) presence.remove(playerToken, socket);
+    if (playerToken !== null) {
+      presence.remove(playerToken, socket);
+      tellPartner(playerToken);
+    }
     console.log("client disconnected");
   });
 
@@ -58,5 +63,11 @@ export function handleConnection(
     if (playerToken !== null) presence.remove(playerToken, socket);
     playerToken = token;
     presence.add(token, socket);
+  }
+
+  /** Pushes the partner a fresh `pair_state`, because this player's presence just changed. */
+  function tellPartner(token: string): void {
+    const pair = store.findPairByPlayerToken(token);
+    if (pair !== undefined) pushPairStateToPartner(pair, token, presence);
   }
 }
