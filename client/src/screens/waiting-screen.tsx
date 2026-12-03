@@ -1,0 +1,53 @@
+import type { PairInvite } from "@tonight/shared";
+import { useNow } from "../hooks/use-now.ts";
+
+/** How often the countdown refreshes. */
+const TICK_MS = 1000;
+
+/** What the waiting screen needs from its parent. */
+type WaitingScreenProps = {
+  /** The invite to share, from the server's `pair_state`. */
+  invite: PairInvite;
+};
+
+/**
+ * Shown to player A after creating an invite: the code to share and how long it lasts.
+ */
+export function WaitingScreen({ invite }: WaitingScreenProps) {
+  const now = useNow(TICK_MS);
+  const secondsLeft = secondsUntil(invite.expiresAt, now);
+
+  return (
+    <main>
+      <h1>Share this code</h1>
+      <p className="invite-code">{invite.code}</p>
+      {secondsLeft > 0 ? (
+        <p>Expires in {formatCountdown(secondsLeft)}</p>
+      ) : (
+        <p>This code has expired.</p>
+      )}
+      <p>Waiting for your partner to join...</p>
+    </main>
+  );
+}
+
+/**
+ * Whole seconds from `now` until `deadline`, never below zero.
+ *
+ * @param deadline - An ISO 8601 time.
+ * @param now - The current time in milliseconds.
+ */
+function secondsUntil(deadline: string, now: number): number {
+  return Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000));
+}
+
+/**
+ * Formats seconds as minutes and seconds, e.g. 582 becomes "9:42".
+ *
+ * @param totalSeconds - A whole number of seconds, zero or more.
+ */
+function formatCountdown(totalSeconds: number): string {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}

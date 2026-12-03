@@ -11,6 +11,9 @@ export type ClientMessage = {
 /** Lifecycle of a pair, from invite to ending. */
 export type PairStatus = "waiting_for_partner" | "paired" | "ended";
 
+/** An invite code to share, and when it stops working (ISO 8601, because JSON has no date type). */
+export type PairInvite = { code: string; expiresAt: string };
+
 /**
  * Messages the server sends to the client.
  * These are facts: the server's view of the truth.
@@ -21,7 +24,7 @@ export type ServerMessage =
       status: PairStatus;
       partnerOnline: boolean;
       /** The invite to share. Present only while waiting for a partner; null once paired or ended. */
-      invite: { code: string; expiresAt: string } | null;
+      invite: PairInvite | null;
     }
   | {
       type: "error";
