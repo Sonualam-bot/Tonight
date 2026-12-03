@@ -12,7 +12,8 @@ type JoinFailureReason = Extract<JoinPairResponse, { ok: false }>["reason"];
 const JOIN_REFUSAL_MESSAGES: Record<JoinFailureReason, string> = {
   code_not_found: "We couldn't find that code. Check it and try again.",
   code_expired: "This code has expired. Ask your partner for a new one.",
-  code_already_used: "This code has already been used. Ask your partner for a new one.",
+  // Neutral on purpose: "already used" would hint that someone else joined.
+  code_already_used: "This code can't be used anymore. Ask your partner for a new one.",
   invite_ended: "This invite is no longer active. Ask your partner for a new one.",
   own_invite: "That's your own code. Share it with your partner instead.",
   already_paired: "You're already paired with someone.",

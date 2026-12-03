@@ -50,7 +50,7 @@ Player A asks for an invite. The server creates a pair with A in it and returns 
 
 ```mermaid
 sequenceDiagram
-    participant C as Caller (Postman, later the start screen)
+    participant C as start-screen.tsx via createPair() (or Postman)
     participant RH as request-handler.ts
     participant PR as pair-routes.ts
     participant P as pairing.ts
@@ -79,7 +79,7 @@ Player B types the code. The server checks it and either adds B to the pair or r
 
 ```mermaid
 sequenceDiagram
-    participant C as Caller (Postman, later the enter-code screen)
+    participant C as start-screen.tsx via joinPair() (or Postman)
     participant RH as request-handler.ts
     participant RB as read-json-body.ts
     participant PR as pair-routes.ts
@@ -109,14 +109,19 @@ sequenceDiagram
 
 Refusals and their status codes (from `STATUS_BY_REFUSAL` in `pair-routes.ts`):
 
-| Reason | Status | Meaning |
-|---|---|---|
-| `code_not_found` | 404 | No pair has this code. |
-| `code_expired` | 410 | The code is older than 10 minutes. |
-| `invite_ended` | 410 | The pair was ended. |
-| `code_already_used` | 409 | Someone already joined with it. |
-| `own_invite` | 409 | You tried to join your own invite. |
-| `already_paired` | 409 | Your token is already in a paired pair. |
+| Reason | Status | Meaning | What the player reads |
+|---|---|---|---|
+| `code_not_found` | 404 | No pair has this code. | We couldn't find that code. Check it and try again. |
+| `code_expired` | 410 | The code is older than 10 minutes. | This code has expired. Ask your partner for a new one. |
+| `invite_ended` | 410 | The pair was ended. | This invite is no longer active. Ask your partner for a new one. |
+| `code_already_used` | 409 | Someone already joined with it. | This code can't be used anymore. Ask your partner for a new one. |
+| `own_invite` | 409 | You tried to join your own invite. | That's your own code. Share it with your partner instead. |
+| `already_paired` | 409 | Your token is already in a paired pair. | You're already paired with someone. |
+| `invalid_request` | 400 | The body had the wrong shape. | Something went wrong. Please try again. |
+
+The messages live in `JOIN_REFUSAL_MESSAGES` in `start-screen.tsx`. `code_already_used` is worded neutrally on purpose: "already used" would hint that someone else joined.
+
+`joinPair` treats a 4xx as a normal answer (a refusal with a reason). Only a 5xx or no response at all returns `null`.
 
 B always gets a **fresh** token, so each token belongs to exactly one pair, forever.
 
@@ -147,7 +152,7 @@ sequenceDiagram
         SC->>HM: handleMessage(message, store)
         HM->>S: findPairByPlayerToken(token)
         alt pair found
-            HM-->>SC: { type: pair_state, status, partnerOnline }
+            HM-->>SC: { type: pair_state, status, partnerOnline, invite }
             SC-->>CC: pair_state
             CC-->>US: onMessage
             US-->>UI: { kind: connected, pairState }
@@ -166,4 +171,17 @@ Things to notice:
 - Invalid JSON or an unknown message type gets `{ type: error, reason: invalid_message }`; the connection stays open.
 - When `startSession(token)` is called after Flow 1 or 2, the token changes in React state, the effect reruns, and this flow starts.
 - When the client closes on purpose (token changed, screen unmounted), `connection.ts` does not report it, so the session is not overwritten.
+- `invite` is `{ code, expiresAt }` only while waiting for a partner, and `null` once paired or ended. The screen always shows the code from here, never from the `POST /pairs` reply, so a reload shows the same thing.
 - `partnerOnline` is always `false` until presence is tracked (step 5).
+- Known gap until step 5: the server only answers `hello`; it never pushes. When B joins, A's screen stays on "waiting" until A reconnects (for example, reloads).
+
+## Which screen App shows
+
+`App.tsx` picks a screen from the session alone:
+
+| Session | Screen |
+|---|---|
+| `connecting` | "Connecting..." |
+| `needs_pairing` | `StartScreen`: create an invite, or join with a code |
+| `connected`, `waiting_for_partner`, with an invite | `WaitingScreen`: the code and a countdown from `expiresAt` |
+| `connected`, anything else | Raw status (temporary, until the paired screen exists) |
