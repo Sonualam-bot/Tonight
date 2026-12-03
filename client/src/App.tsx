@@ -1,4 +1,4 @@
-import { useSession } from "./use-session.ts";
+import { useSession } from "./hooks/use-session.ts";
 
 /** Root screen. Temporary: shows the raw pair state to prove the connection works. */
 export default function App() {

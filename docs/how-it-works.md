@@ -34,9 +34,10 @@ How data moves through Tonight, with every file involved. This file is updated a
 |---|---|
 | `client/src/main.tsx` | Mounts React into the page. |
 | `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
-| `client/src/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
-| `client/src/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
-| `client/src/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
+| `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
+| `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
+| `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
+| `client/src/http/pairs-api.ts` | HTTP calls to the pairing endpoints. Every failure returns `null`; never throws. |
 | `client/src/config.ts` | The server's WebSocket address. |
 | `client/vite.config.ts` | In dev, proxies `/pairs` to the server so the browser sees one origin (no CORS). |
 

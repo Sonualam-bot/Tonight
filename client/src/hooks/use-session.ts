@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { ServerMessage } from "@tonight/shared";
-import { SERVER_URL } from "./config.ts";
-import { connectToServer } from "./connection.ts";
+import { SERVER_URL } from "../config.ts";
+import { connectToServer } from "../socket/connection.ts";
 import {
   forgetPlayerToken,
   loadPlayerToken,
   savePlayerToken,
-} from "./player-token.ts";
+} from "../storage/player-token.ts";
 
 /** The pair state as the server last reported it. */
 type PairState = Extract<ServerMessage, { type: "pair_state" }>;
