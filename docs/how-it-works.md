@@ -34,6 +34,7 @@ How data moves through Tonight, with every file involved. This file is updated a
 |---|---|
 | `client/src/main.tsx` | Mounts React into the page. |
 | `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
+| `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. "Create invite" calls `createPair` and hands the token to `startSession`. |
 | `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
 | `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |

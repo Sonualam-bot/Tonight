@@ -1,12 +1,14 @@
 import { useSession } from "./hooks/use-session.ts";
+import { StartScreen } from "./screens/start-screen.tsx";
 
-/** Root screen. Temporary: shows the raw pair state to prove the connection works. */
+/** Root screen. Picks what to show from the session kind. */
 export default function App() {
-  const { session } = useSession();
+  const { session, startSession } = useSession();
 
   if (session.kind === "connecting") return <p>Connecting...</p>;
-  if (session.kind === "needs_pairing") return <p>Start screen goes here</p>;
+  if (session.kind === "needs_pairing") return <StartScreen onPairCreated={startSession} />;
 
+  // Temporary: raw pair state until the waiting and paired screens exist.
   // partnerOnline stays hidden until presence is tracked.
   return (
     <main>
