@@ -34,13 +34,13 @@ How data moves through Tonight, with every file involved. This file is updated a
 |---|---|
 | `client/src/main.tsx` | Mounts React into the page. |
 | `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
-| `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. "Create invite" calls `createPair` and hands the token to `startSession`. |
+| `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. Create an invite or join with a code; shows a kind message for each refusal. Hands the new token to `startSession`. |
 | `client/src/screens/waiting-screen.tsx` | Shows A the invite code and a countdown derived from `expiresAt`. |
 | `client/src/hooks/use-now.ts` | The current time, refreshed on an interval, for countdowns. |
 | `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
 | `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
-| `client/src/http/pairs-api.ts` | HTTP calls to the pairing endpoints. Every failure returns `null`; never throws. |
+| `client/src/http/pairs-api.ts` | `createPair` and `joinPair`: HTTP calls to the pairing endpoints. Network failures return `null`; never throws. |
 | `client/src/config.ts` | The server's WebSocket address. |
 | `client/vite.config.ts` | In dev, proxies `/pairs` to the server so the browser sees one origin (no CORS). |
 

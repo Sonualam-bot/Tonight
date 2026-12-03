@@ -7,7 +7,7 @@ export default function App() {
   const { session, startSession } = useSession();
 
   if (session.kind === "connecting") return <p>Connecting...</p>;
-  if (session.kind === "needs_pairing") return <StartScreen onPairCreated={startSession} />;
+  if (session.kind === "needs_pairing") return <StartScreen onPairStarted={startSession} />;
 
   const { pairState } = session;
   if (pairState.status === "waiting_for_partner" && pairState.invite !== null) {
