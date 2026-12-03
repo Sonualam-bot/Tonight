@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import { handleMessage } from "./handle-message.ts";
 import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
 import { createInvite, joinWithCode } from "./pairing.ts";
+import { createPresence } from "./presence.ts";
 
 /** Fixed time, so every test sees the same clock. */
 const NOW = new Date("2026-11-30T21:00:00Z");
+
+/** Empty presence: these tests are about replies, not about who is online. */
+const NOBODY_ONLINE = createPresence();
 
 describe("handleMessage: hello", () => {
   it("reports a pair that is waiting for a partner", () => {
@@ -14,6 +18,7 @@ describe("handleMessage: hello", () => {
     const reply = handleMessage(
       { type: "hello", playerToken: invite.playerToken },
       store,
+      NOBODY_ONLINE,
     );
 
     expect(reply).toEqual({
@@ -36,10 +41,12 @@ describe("handleMessage: hello", () => {
     const replyToA = handleMessage(
       { type: "hello", playerToken: invite.playerToken },
       store,
+      NOBODY_ONLINE,
     );
     const replyToB = handleMessage(
       { type: "hello", playerToken: join.playerToken },
       store,
+      NOBODY_ONLINE,
     );
 
     expect(replyToA).toMatchObject({
@@ -63,6 +70,7 @@ describe("handleMessage: hello", () => {
     const reply = handleMessage(
       { type: "hello", playerToken: invite.playerToken },
       store,
+      NOBODY_ONLINE,
     );
 
     expect(reply).toMatchObject({
@@ -78,6 +86,7 @@ describe("handleMessage: hello", () => {
     const reply = handleMessage(
       { type: "hello", playerToken: "not-a-real-token" },
       store,
+      NOBODY_ONLINE,
     );
 
     expect(reply).toEqual({ type: "unknown_player" });
@@ -90,7 +99,7 @@ describe("handleMessage: hello", () => {
     if (!join.ok) throw new Error("setup failed: join was refused");
 
     const reply = JSON.stringify(
-      handleMessage({ type: "hello", playerToken: invite.playerToken }, store),
+      handleMessage({ type: "hello", playerToken: invite.playerToken }, store, NOBODY_ONLINE),
     );
 
     expect(reply).not.toContain(join.playerToken);

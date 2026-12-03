@@ -2,6 +2,7 @@ import type { WebSocket } from "ws";
 import { parseClientMessage } from "@tonight/shared";
 import { handleMessage } from "./handle-message.ts";
 import type { PairStore } from "./pair-store.ts";
+import type { Presence } from "./presence.ts";
 import { sendMessage } from "./send.ts";
 
 /**
@@ -9,9 +10,17 @@ import { sendMessage } from "./send.ts";
  *
  * @param socket - The newly connected client.
  * @param store - Where pairs are kept, shared with the HTTP endpoints.
+ * @param presence - Which sockets are open for each player, shared by all connections.
  */
-export function handleConnection(socket: WebSocket, store: PairStore): void {
+export function handleConnection(
+  socket: WebSocket,
+  store: PairStore,
+  presence: Presence<WebSocket>,
+): void {
   console.log("client connected");
+
+  // The token this socket said hello with; null until then. One per connection (a closure).
+  let playerToken: string | null = null;
 
   socket.on("message", (raw) => {
     const message = parseClientMessage(raw.toString());
@@ -21,7 +30,14 @@ export function handleConnection(socket: WebSocket, store: PairStore): void {
       return;
     }
 
-    sendMessage(socket, handleMessage(message, store));
+    const reply = handleMessage(message, store, presence);
+
+    // Only a known player is registered: an unknown token has no partner to tell.
+    if (message.type === "hello" && reply.type === "pair_state") {
+      identifyAs(message.playerToken);
+    }
+
+    sendMessage(socket, reply);
   });
 
   socket.on("error", (error) => {
@@ -29,5 +45,18 @@ export function handleConnection(socket: WebSocket, store: PairStore): void {
     console.warn(`client error: ${error.message}`);
   });
 
-  socket.on("close", () => console.log("client disconnected"));
+  socket.on("close", () => {
+    if (playerToken !== null) presence.remove(playerToken, socket);
+    console.log("client disconnected");
+  });
+
+  /**
+   * Records that this socket belongs to `token`, replacing any earlier hello on it,
+   * so one socket never counts as two players.
+   */
+  function identifyAs(token: string): void {
+    if (playerToken !== null) presence.remove(playerToken, socket);
+    playerToken = token;
+    presence.add(token, socket);
+  }
 }

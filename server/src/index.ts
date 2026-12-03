@@ -1,8 +1,9 @@
 import { createServer } from "node:http";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import { handleConnection } from "./connection.ts";
 import { createRequestHandler } from "./http/request-handler.ts";
 import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
+import { createPresence } from "./presence.ts";
 
 /** Port to listen on. Hosting platforms set `PORT`; defaults to 3000 locally. */
 const PORT = Number(process.env.PORT ?? 3000);
@@ -14,6 +15,7 @@ const PORT = Number(process.env.PORT ?? 3000);
 const MAX_MESSAGE_BYTES = 4096;
 
 const store = createInMemoryPairStore();
+const presence = createPresence<WebSocket>();
 const httpServer = createServer(createRequestHandler(store));
 const socketServer = new WebSocketServer({
   server: httpServer,
@@ -21,7 +23,8 @@ const socketServer = new WebSocketServer({
 });
 
 // Same store as the HTTP endpoints: a token issued over HTTP is known to the WebSocket.
-socketServer.on("connection", (socket) => handleConnection(socket, store));
+// One presence for all connections, so each one can see who else is online.
+socketServer.on("connection", (socket) => handleConnection(socket, store, presence));
 
 httpServer.on("listening", () => {
   console.log(`Server listening on http://localhost:${PORT}`);
