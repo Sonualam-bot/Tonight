@@ -1,7 +1,7 @@
 import type { WebSocket } from "ws";
 import { parseClientMessage } from "@tonight/shared";
 import { handleMessage } from "./handle-message.ts";
-import { pushPairStateToPartner } from "./notify-pair.ts";
+import { pushPairStateToBoth, pushPairStateToPartner } from "./notify-pair.ts";
 import type { PairStore } from "./pair-store.ts";
 import type { Presence } from "./presence.ts";
 import { sendMessage } from "./send.ts";
@@ -31,14 +31,29 @@ export function handleConnection(
       return;
     }
 
-    const reply = handleMessage(message, store, presence);
+    const outcome = handleMessage(message, {
+      senderToken: playerToken,
+      store,
+      presence,
+      now: new Date(),
+    });
 
-    sendMessage(socket, reply);
+    switch (outcome.kind) {
+      case "reply": {
+        sendMessage(socket, outcome.message);
 
-    // Only a known player is registered: an unknown token has no partner to tell.
-    if (message.type === "hello" && reply.type === "pair_state") {
-      identifyAs(message.playerToken);
-      tellPartner(message.playerToken);
+        // Only a known player is registered: an unknown token has no partner to tell.
+        if (message.type === "hello" && outcome.message.type === "pair_state") {
+          identifyAs(message.playerToken);
+          tellPartner(message.playerToken);
+        }
+        return;
+      }
+
+      case "pair_changed":
+        // Both partners see the change, the sender included, on every open socket.
+        pushPairStateToBoth(outcome.pair, presence);
+        return;
     }
   });
 

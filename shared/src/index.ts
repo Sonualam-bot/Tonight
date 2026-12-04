@@ -2,11 +2,16 @@
  * Messages the client sends to the server.
  * These are intents: requests the server may accept or reject.
  */
-export type ClientMessage = {
-  type: "hello";
-  /** Secret, unguessable token that identifies the player on every (re)connect. */
-  playerToken: string;
-};
+export type ClientMessage =
+  | {
+      type: "hello";
+      /** Secret, unguessable token that identifies the player on every (re)connect. */
+      playerToken: string;
+    }
+  | {
+      /** End the pair. Carries no token: the server knows who sent it from the earlier hello. */
+      type: "leave";
+    };
 
 /** Lifecycle of a pair, from invite to ending. */
 export type PairStatus = "waiting_for_partner" | "paired" | "ended";
@@ -28,7 +33,11 @@ export type ServerMessage =
     }
   | {
       type: "error";
-      reason: "invalid_message";
+      /**
+       * `invalid_message`: not valid JSON, or not a known message.
+       * `not_identified`: a message that needs a player arrived before a successful hello.
+       */
+      reason: "invalid_message" | "not_identified";
     }
   | {
       /** The token is not known: wiped by a restart, or never valid. The client should forget it. */
@@ -58,6 +67,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   if (message.type === "hello" && typeof message.playerToken === "string") {
     return { type: "hello", playerToken: message.playerToken };
   }
+
+  if (message.type === "leave") return { type: "leave" };
 
   return null;
 }
