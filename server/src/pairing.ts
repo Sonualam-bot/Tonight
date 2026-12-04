@@ -120,3 +120,31 @@ function generateUniqueInviteCode(store: PairStore): string {
   }
   return code;
 }
+
+/** The result of leaving a pair. */
+export type LeaveResult =
+  | { ok: true; pair: Pair }
+  | { ok: false; reason: "unknown_player" };
+
+/**
+ * Ends the pair this player belongs to. Either partner can do it, at any time,
+ * without the other's agreement.
+ * Idempotent: leaving an already ended pair succeeds and changes nothing, so a
+ * retry after a dropped connection is safe.
+ *
+ * @param store - Where pairs are kept.
+ * @param token - The token of the player who is leaving.
+ * @param now - The current time.
+ * @returns The pair as it is after leaving, or a refusal if the token matches no pair.
+ */
+export function leavePair(store: PairStore, token: string, now: Date): LeaveResult {
+  const pair = store.findPairByPlayerToken(token);
+  if (pair === undefined) return { ok: false, reason: "unknown_player" };
+
+  // Already ended: keep the first endedAt, so a retry never rewrites history.
+  if (pair.status === "ended") return { ok: true, pair };
+
+  const ended: Pair = { ...pair, status: "ended", endedAt: now };
+  store.savePair(ended);
+  return { ok: true, pair: ended };
+}

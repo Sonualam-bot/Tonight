@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
-import { createInvite, joinWithCode } from "./pairing.ts";
+import { createInvite, joinWithCode, leavePair } from "./pairing.ts";
 
 /** Fixed starting time, so every test sees the same clock. */
 const START = new Date("2026-11-17T21:00:00Z");
@@ -144,5 +144,70 @@ describe("joinWithCode", () => {
     joinWithCode(store, partnerInvite.inviteCode, ownInvite.playerToken, minutesAfter(1));
 
     expect(store.findPairByPlayerToken(ownInvite.playerToken)?.status).toBe("ended");
+  });
+});
+
+describe("leavePair", () => {
+  it("ends a paired pair and records when", () => {
+    const store = createInMemoryPairStore();
+    const invite = createInvite(store, START);
+    joinWithCode(store, invite.inviteCode, null, START);
+
+    const result = leavePair(store, invite.playerToken, minutesAfter(30));
+
+    expect(result.ok).toBe(true);
+    const pair = store.findPairByPlayerToken(invite.playerToken);
+    expect(pair?.status).toBe("ended");
+    expect(pair?.endedAt).toEqual(minutesAfter(30));
+  });
+
+  it("lets either partner leave", () => {
+    const store = createInMemoryPairStore();
+    const invite = createInvite(store, START);
+    const join = joinWithCode(store, invite.inviteCode, null, START);
+    if (!join.ok) throw new Error("setup failed: join was refused");
+
+    leavePair(store, join.playerToken, minutesAfter(5));
+
+    expect(store.findPairByPlayerToken(invite.playerToken)?.status).toBe("ended");
+  });
+
+  it("ends a pair that is still waiting, so its code stops working", () => {
+    const store = createInMemoryPairStore();
+    const invite = createInvite(store, START);
+
+    leavePair(store, invite.playerToken, minutesAfter(1));
+    const join = joinWithCode(store, invite.inviteCode, null, minutesAfter(2));
+
+    expect(join).toEqual({ ok: false, reason: "invite_ended" });
+  });
+
+  it("succeeds again on a retry, without changing when it ended", () => {
+    const store = createInMemoryPairStore();
+    const invite = createInvite(store, START);
+    leavePair(store, invite.playerToken, minutesAfter(1));
+
+    const retry = leavePair(store, invite.playerToken, minutesAfter(9));
+
+    expect(retry.ok).toBe(true);
+    expect(store.findPairByPlayerToken(invite.playerToken)?.endedAt).toEqual(minutesAfter(1));
+  });
+
+  it("returns the pair as it is after leaving", () => {
+    const store = createInMemoryPairStore();
+    const invite = createInvite(store, START);
+
+    const result = leavePair(store, invite.playerToken, minutesAfter(1));
+
+    if (!result.ok) throw new Error("expected leave to succeed");
+    expect(result.pair.status).toBe("ended");
+  });
+
+  it("refuses a token that belongs to no pair", () => {
+    const store = createInMemoryPairStore();
+
+    const result = leavePair(store, "not-a-real-token", START);
+
+    expect(result).toEqual({ ok: false, reason: "unknown_player" });
   });
 });
