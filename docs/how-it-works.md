@@ -14,8 +14,8 @@ How data moves through Tonight, with every file involved. This file is updated a
 
 | File | Job |
 |---|---|
-| `server/src/index.ts` | Startup. Creates the store, the HTTP server and the WebSocket server, and wires them together. |
-| `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, catches unexpected errors as 500. |
+| `server/src/index.ts` | Startup. Creates the store, presence, the HTTP server and the WebSocket server, and wires them together. The only file that knows both HTTP and sockets, so it supplies `tellPairAboutJoin` to the HTTP layer. |
+| `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, catches unexpected errors as 500. Calls `onPlayerJoined` after a successful join, without knowing about sockets. |
 | `server/src/http/read-json-body.ts` | Reads a request body (max 4 KB) and parses it as JSON. Returns `undefined` if it cannot. |
 | `server/src/http/pair-routes.ts` | Translates between HTTP and pairing: validates the body, calls pairing, maps results to status codes. |
 | `server/src/http/send-json.ts` | Writes a status code and a JSON body to the response. |
@@ -24,9 +24,12 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
 | `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
 | `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Replaced by SQLite in step 10. |
-| `server/src/connection.ts` | One WebSocket client: parses each message, replies, logs errors and closes. |
+| `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. |
 | `server/src/handle-message.ts` | Decides the reply to a valid client message. Pure logic, no sockets. |
-| `server/src/send.ts` | Serializes a `ServerMessage` and sends it on a socket. |
+| `server/src/presence.ts` | Which sockets are open for each player: a `Map` from token to a `Set` of sockets. Empty Sets are deleted, so "online" means "has a key". |
+| `server/src/pair-state.ts` | `pairStateFor`: builds the `pair_state` for one side (`partnerOnline` is about the other player). The only place that builds it. |
+| `server/src/notify-pair.ts` | Pushes `pair_state` to one player, to the partner, or to both, on all their open sockets. |
+| `server/src/send.ts` | Serializes a `ServerMessage` and sends it to a `MessageSink` (anything with `send(text)`: a real socket, or a recording object in tests). |
 
 ### client
 
@@ -36,6 +39,7 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
 | `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. Create an invite or join with a code; shows a kind message for each refusal. Hands the new token to `startSession`. |
 | `client/src/screens/waiting-screen.tsx` | Shows A the invite code and a countdown derived from `expiresAt`. |
+| `client/src/screens/paired-screen.tsx` | Shown once both are in the pair. Shows whether the partner is here, live. |
 | `client/src/hooks/use-now.ts` | The current time, refreshed on an interval, for countdowns. |
 | `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
 | `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
@@ -172,8 +176,54 @@ Things to notice:
 - When `startSession(token)` is called after Flow 1 or 2, the token changes in React state, the effect reruns, and this flow starts.
 - When the client closes on purpose (token changed, screen unmounted), `connection.ts` does not report it, so the session is not overwritten.
 - `invite` is `{ code, expiresAt }` only while waiting for a partner, and `null` once paired or ended. The screen always shows the code from here, never from the `POST /pairs` reply, so a reload shows the same thing.
-- `partnerOnline` is always `false` until presence is tracked (step 5).
-- Known gap until step 5: the server only answers `hello`; it never pushes. When B joins, A's screen stays on "waiting" until A reconnects (for example, reloads).
+- After replying, the server registers the socket in presence and pushes the partner a fresh `pair_state` (Flow 4).
+
+## Flow 4: Push to the partner (presence)
+
+The server pushes a fresh `pair_state` whenever something changes that the other player should see. The client needs no extra code: `useSession` already turns every `pair_state` into a new session, so the screen updates by itself.
+
+When the server pushes:
+
+| Event | Who gets a push | What changes for them |
+|---|---|---|
+| A says `hello` | B (A gets the normal reply) | `partnerOnline` becomes true |
+| A's socket closes | B | `partnerOnline` becomes false, if A has no other tab open |
+| B joins over HTTP | A and B | A's `status` becomes `paired`, `invite` becomes `null` |
+
+```mermaid
+sequenceDiagram
+    participant A as A's browser
+    participant B as B's browser
+    participant RH as request-handler.ts
+    participant IX as index.ts (tellPairAboutJoin)
+    participant SC as server connection.ts
+    participant PR as presence.ts
+    participant NP as notify-pair.ts
+
+    Note over A,SC: A is on the waiting screen, its socket is in presence
+    B->>RH: POST /pairs/join { code }
+    RH-->>B: 200 { ok: true, playerToken }
+    RH->>IX: onPlayerJoined(B's token)
+    IX->>NP: pushPairStateToBoth(pair, presence)
+    NP->>PR: socketsOf(A's token)
+    NP-->>A: pair_state { status: paired, partnerOnline: false }
+    B->>SC: WebSocket open, hello
+    SC-->>B: pair_state { status: paired, partnerOnline: true }
+    SC->>PR: add(B's token, socket)
+    SC->>NP: pushPairStateToPartner(pair, B's token)
+    NP-->>A: pair_state { status: paired, partnerOnline: true }
+    B->>SC: socket closes
+    SC->>PR: remove(B's token, socket)
+    SC->>NP: pushPairStateToPartner(pair, B's token)
+    NP-->>A: pair_state { status: paired, partnerOnline: false }
+```
+
+Things to notice:
+- Each partner gets their own `pair_state`, built by `pairStateFor`, because `partnerOnline` is about the other player.
+- One player can have several sockets (two tabs, phone and laptop). A push goes to all of them, and a player is online while at least one is open.
+- `request-handler.ts` never imports anything about sockets. It calls `onPlayerJoined`, and `index.ts` decides that means a push. This is dependency inversion: the socket detail plugs into the HTTP code, not the other way round.
+- An `unknown_player` hello is never registered, so made-up tokens take no memory and trigger no pushes.
+- A socket that says `hello` twice is removed under the old token first, so it never counts as two players.
 
 ## Which screen App shows
 
@@ -184,4 +234,5 @@ Things to notice:
 | `connecting` | "Connecting..." |
 | `needs_pairing` | `StartScreen`: create an invite, or join with a code |
 | `connected`, `waiting_for_partner`, with an invite | `WaitingScreen`: the code and a countdown from `expiresAt` |
-| `connected`, anything else | Raw status (temporary, until the paired screen exists) |
+| `connected`, `paired` | `PairedScreen`: "Your partner is here" or "away", updated live |
+| `connected`, `ended` | Raw status (temporary, until the ended screen in step 4) |

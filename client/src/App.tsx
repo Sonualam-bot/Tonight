@@ -1,4 +1,5 @@
 import { useSession } from "./hooks/use-session.ts";
+import { PairedScreen } from "./screens/paired-screen.tsx";
 import { StartScreen } from "./screens/start-screen.tsx";
 import { WaitingScreen } from "./screens/waiting-screen.tsx";
 
@@ -13,12 +14,14 @@ export default function App() {
   if (pairState.status === "waiting_for_partner" && pairState.invite !== null) {
     return <WaitingScreen invite={pairState.invite} />;
   }
+  if (pairState.status === "paired") {
+    return <PairedScreen partnerOnline={pairState.partnerOnline} />;
+  }
 
-  // Temporary: raw pair state until the paired screen exists.
-  // partnerOnline stays hidden until presence is tracked.
+  // Temporary: raw status until the ended screen exists (step 4).
   return (
     <main>
-      <p>Status: {session.pairState.status}</p>
+      <p>Status: {pairState.status}</p>
     </main>
   );
 }
