@@ -1,12 +1,16 @@
+import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
 import { handleConnection } from "./connection.ts";
 import { createRequestHandler } from "./http/request-handler.ts";
-import { createInMemoryGameStore } from "./game/in-memory-game-store.ts";
+import { openDatabase } from "./database.ts";
+import { createSqliteGameStore } from "./game/sqlite-game-store.ts";
 import { createHeartbeat, HEARTBEAT_INTERVAL_MS } from "./heartbeat.ts";
-import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
 import { pushPairStateToBoth } from "./notify-pair.ts";
 import { createPresence } from "./presence.ts";
+import { createSqlitePairStore } from "./sqlite-pair-store.ts";
 
 /** Port to listen on. Hosting platforms set `PORT`; defaults to 3000 locally. */
 const PORT = Number(process.env.PORT ?? 3000);
@@ -17,8 +21,20 @@ const PORT = Number(process.env.PORT ?? 3000);
  */
 const MAX_MESSAGE_BYTES = 4096;
 
-const store = createInMemoryPairStore();
-const gameStore = createInMemoryGameStore();
+/**
+ * Where the database file lives. Hosting platforms set `DATABASE_PATH` (on a persistent disk);
+ * locally it is `server/data/tonight.db`, found from this file so the folder you start in does
+ * not matter. Never commit it: it holds every player's secret token.
+ */
+const DATABASE_PATH =
+  process.env.DATABASE_PATH ?? fileURLToPath(new URL("../data/tonight.db", import.meta.url));
+
+mkdirSync(dirname(DATABASE_PATH), { recursive: true });
+const database = openDatabase(DATABASE_PATH);
+
+// The only lines that know which storage is used: everything else sees PairStore and GameStore.
+const store = createSqlitePairStore(database);
+const gameStore = createSqliteGameStore(database);
 const presence = createPresence<WebSocket>();
 const heartbeat = createHeartbeat<WebSocket>();
 
@@ -62,3 +78,11 @@ httpServer.on("error", (error) => {
 });
 
 httpServer.listen(PORT);
+
+/** Closes the database cleanly when the host stops the server (Ctrl+C locally, SIGTERM on deploy). */
+function shutDown(): void {
+  database.close();
+  process.exit(0);
+}
+process.on("SIGINT", shutDown);
+process.on("SIGTERM", shutDown);

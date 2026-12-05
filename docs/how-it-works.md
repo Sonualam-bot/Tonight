@@ -14,7 +14,10 @@ How data moves through Tonight, with every file involved. This file is updated a
 
 | File | Job |
 |---|---|
-| `server/src/index.ts` | Startup. Creates the store, presence, the HTTP server and the WebSocket server, and wires them together. The only file that knows both HTTP and sockets, so it supplies `tellPairAboutJoin` to the HTTP layer. |
+| `server/src/index.ts` | Startup. Opens the database, creates the stores, presence, the heartbeat, the HTTP server and the WebSocket server, and wires them together. The only file that knows which storage is used, and the only one that knows both HTTP and sockets, so it supplies `tellPairAboutJoin` to the HTTP layer. Closes the database on SIGINT and SIGTERM. |
+| `server/src/database.ts` | `openDatabase(path)`: opens the SQLite file (or `:memory:` in tests), turns on foreign keys and WAL, and creates the tables if they are missing. |
+| `server/src/sqlite-pair-store.ts` | The `PairStore` used by the running server. Prepared statements, an upsert, and dates stored as ISO text. |
+| `server/src/heartbeat.ts` | Every 30 s, terminates sockets that did not answer the last protocol ping, and pings the rest. Catches phones that vanished without closing. |
 | `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, catches unexpected errors as 500. Calls `onPlayerJoined` after a successful join, without knowing about sockets. |
 | `server/src/http/read-json-body.ts` | Reads a request body (max 4 KB) and parses it as JSON. Returns `undefined` if it cannot. |
 | `server/src/http/pair-routes.ts` | Translates between HTTP and pairing: validates the body, calls pairing, maps results to status codes. |
@@ -23,7 +26,7 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/invite-code.ts` | Generates random invite codes and normalizes what people type. |
 | `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
 | `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
-| `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Replaced by SQLite in step 10. |
+| `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Used by tests: fast, and fresh for every test. Passes the same contract tests as SQLite (`pair-store.test.ts`). |
 | `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. Carries out each `MessageOutcome`, and injects the real id maker and question picker. |
 | `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply`, `pair_changed` or `game_changed`). Pure logic, no sockets; `connection.ts` carries it out. |
 | `server/src/presence.ts` | Which sockets are open for each player: a `Map` from token to a `Set` of sockets. Empty Sets are deleted, so "online" means "has a key". |
@@ -33,7 +36,8 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/game/game.ts` | The game as a state machine: `lobby`, `answering`, `finished`, `cancelled`. Pure functions; `applyEvent` is the only way a game changes, and the only place a round is completed. |
 | `server/src/game/questions.ts` | The question bank (written for couples still getting to know each other) and `pickQuestionIds`, a Fisher-Yates shuffle with an injectable `random`. |
 | `server/src/game/game-store.ts` | The `GameStore` interface and `GameRecord` (id, pair, created time, game). Refuses a second active game for a pair. |
-| `server/src/game/in-memory-game-store.ts` | A `GameStore` backed by a `Map`. Replaced by SQLite later. |
+| `server/src/game/in-memory-game-store.ts` | A `GameStore` backed by a `Map`. Used by tests. Passes the same contract tests as SQLite (`game-store.test.ts`). |
+| `server/src/game/sqlite-game-store.ts` | The `GameStore` used by the running server. The game is stored as JSON; `pair_id`, `created_at` and `active` are columns because we search by them. |
 | `server/src/game/play.ts` | Turns a player's action into a game event: finds the pair and slot, finds or creates the active game, applies the event, saves. Also `cancelActiveGame` and `latestGame`. |
 | `server/src/game/game-view.ts` | `gameViewFor(game, viewer)`: the only way game data leaves the server. Builds a per-player view and never includes an answer before `finished`. |
 | `server/src/game/game-state.ts` | `gameStateFor`: the `game_state` message for one player, from a game record (or `null`). |
@@ -58,7 +62,11 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `client/src/hooks/use-now.ts` | The current time, refreshed on an interval, for countdowns. |
 | `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session (pair state and game) plus `startSession`, `leave`, `forgetPair`, `startGame` and `submitAnswer`. |
 | `client/src/hooks/use-held-results.ts` | Keeps the finished game on screen until this player taps Play again, so a partner who starts a new game cannot pull them out of the reveal. |
-| `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
+| `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). Runs the heartbeat, and reports a silent socket exactly like a dropped one. Swallows `pong`. |
+| `client/src/socket/heartbeat.ts` | After 25 s with no message, sends `ping`; if nothing comes back within 10 s, the connection is dead. |
+| `client/src/socket/reconnect-delay.ts` | Exponential backoff with jitter: the wait before each reconnect attempt, capped at 10 s. |
+| `client/src/hooks/use-is-online.ts` | `OnlineContext` and `useIsOnline()`: whether the connection is up, readable at any depth. |
+| `client/src/components/server-button.tsx` | A button whose action needs the server: disabled with "Waiting for connection..." while reconnecting. Never queues. |
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
 | `client/src/http/pairs-api.ts` | `createPair` and `joinPair`: HTTP calls to the pairing endpoints. Network failures return `null`; never throws. |
 | `client/src/config.ts` | The server's WebSocket address. |
@@ -368,3 +376,38 @@ Storing an answer is not the same as showing it: `results` fills up during the g
 | `connected`, `paired`, `answering` | `QuestionScreen` (remounted per round with `key={game.round}`) |
 | `connected`, `paired`, `finished`, released | "Connecting..." for a moment, until the new lobby arrives |
 | `connected`, `ended` | `EndedScreen`: "This pair has ended" and Start over (only the partner who did not leave sees it) |
+
+## Flow 7: Reconnect, heartbeat and storage
+
+A dropped connection is normal on a phone. The client recovers by itself, and the server keeps everything in SQLite, so even a server restart is just another reconnect.
+
+```mermaid
+sequenceDiagram
+    participant UI as App.tsx
+    participant US as use-session.ts
+    participant CC as client connection.ts
+    participant SC as server connection.ts
+    participant DB as SQLite (database.ts)
+
+    Note over CC,SC: the socket closes, or goes silent (heartbeat: no message for 25 s, then no answer to ping for 10 s)
+    CC-->>US: onClose (a silent socket is reported the same way)
+    US-->>UI: session stays connected, reconnecting: true (banner, ServerButtons wait)
+    loop until it connects
+        US->>US: wait reconnectDelay(attempt), or retry now on "online" / tab visible
+        US->>CC: connectToServer
+    end
+    CC->>SC: hello { playerToken }
+    SC->>DB: find pair and latest game
+    SC-->>CC: pair_state, game_state
+    CC-->>US: first message: attempt count back to 0
+    US-->>UI: reconnecting: false, same screen with the current state
+```
+
+Things to notice:
+- **Backoff with jitter.** The wait doubles from 0.5 s up to 10 s, and each client picks a random point in the upper half, so thousands of phones dropped by one restart do not come back in the same instant (the thundering herd).
+- **The screen is never swapped out.** The banner sits beside it, so local state (a picked option, the reveal step, held results) survives the drop.
+- **Nothing is queued.** Buttons that need the server wait; the reveal keeps working because it is local. A `leave` that may have been lost is resent after `hello`, which is safe because leaving is idempotent.
+- **Two heartbeats.** The server sends protocol pings, which browsers answer automatically. Browser JavaScript cannot send those, so the client sends an app-level `ping` message instead.
+- **Storage is behind interfaces.** Only `index.ts` knows SQLite is used. `pairing.ts`, `play.ts` and `handle-message.ts` did not change. Contract tests run the same suite against the in-memory and SQLite stores.
+- **One active game per pair** is enforced twice: in code, and by the partial unique index `one_active_game_per_pair` in the database.
+- The database file (`server/data/tonight.db`, or `DATABASE_PATH`) holds every token, so `server/data/` is in `.gitignore`.

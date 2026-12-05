@@ -139,17 +139,19 @@ The server owns the game state instead of each browser, for four reasons:
 
 - [x] Project scaffold (client + server, shared message types)
 - [x] Pairing with an invite code
-- [x] Leave pair, cancelling any game in progress (history hiding lands with SQLite)
+- [x] Leave pair, cancelling any game in progress (hiding history after leaving is still to do)
 - [x] Partner presence over WebSocket
 - [x] "Guess my answer" game state machine, with tests
 - [x] Reveal at the end, with no early leaks (per-player views; tested on the wire)
-- [ ] Reconnect and resume mid-game (the server resumes on `hello`; client auto-reconnect is next)
+- [x] Reconnect and resume mid-game (backoff with jitter, heartbeats on both sides, actions wait for the connection)
 - [x] Results screen (tap-to-flip reveal, then the score)
+- [x] SQLite storage, so pairs and games survive a server restart (built-in `node:sqlite`, contract-tested against the in-memory stores)
 - [ ] Deploy and live demo link
 - [ ] AI-generated questions from both partners' preferences, with a fixed question bank as fallback
   - Interests picked from a fixed list of chips, never free text
   - Questions generated per interest, not per couple, and stored on the server, so nothing personal is sent to the AI
   - No question repeats for a pair (picked from questions not in the pair's game history)
   - Code seam: replace the fixed bank with a `QuestionSource` interface, like `PairStore`
+- [ ] Synced reveal: both phones flip each round together, through the server (today each phone flips at its own pace)
 - [ ] Daily unlock and "come back tomorrow"
 - [ ] Mobile client (React Native or Flutter)
