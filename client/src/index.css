@@ -189,6 +189,50 @@ input:focus-visible {
   transform: none;
 }
 
+/* ---------- Modal ---------- */
+
+/* Native <dialog>: boxy like a card, centred by the browser in the top layer. */
+.modal {
+  border: 2px solid var(--line);
+  border-radius: 0;
+  box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0;
+  width: min(360px, calc(100vw - 32px));
+}
+
+.modal[open] {
+  animation: pop-in 160ms ease-out;
+}
+
+.modal::backdrop {
+  background: rgb(43 27 46 / 0.55);
+}
+
+/* Padding lives here, so a click on the dialog's own box can only be the backdrop. */
+.modal__body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal__body h2 {
+  margin: 0;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 /* ---------- Inputs ---------- */
 
 input {
@@ -413,7 +457,8 @@ form {
     transition: none;
   }
 
-  .answer-box--shown {
+  .answer-box--shown,
+  .modal[open] {
     animation: none;
   }
 }

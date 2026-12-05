@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useRef, useState, type MouseEvent } from "react";
 
 /** What the leave control needs from its parent. */
 type LeavePairProps = {
@@ -11,43 +11,46 @@ type LeavePairProps = {
 };
 
 /**
- * A leave button with an in-page "Are you sure?" step (no browser dialog).
- * After confirming it waits: the parent swaps the screen once the server confirms.
+ * A leave button that asks "Are you sure?" in a modal. Uses the native `<dialog>`:
+ * `showModal()` gives the top layer, an inert page behind, focus inside, and Esc to close,
+ * with no focus-trap code of our own. After confirming it waits: the parent swaps the
+ * screen once the server confirms, which removes the dialog with it.
  */
 export function LeavePair({ label, confirmQuestion, onLeave }: LeavePairProps) {
-  const [step, setStep] = useState<"idle" | "confirming" | "leaving">("idle");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  /** Sends the request, or shows an error if the connection is down. */
+  /** Opens the modal. */
+  function open(): void {
+    setFailed(false);
+    dialogRef.current?.showModal();
+  }
+
+  /** Closes the modal, unless the leave is already on its way. */
+  function close(): void {
+    if (!leaving) dialogRef.current?.close();
+  }
+
+  /** Sends the request, or closes and shows an error if the connection is down. */
   function handleConfirm(): void {
     if (onLeave()) {
-      setStep("leaving");
-      setFailed(false);
+      setLeaving(true);
     } else {
-      setStep("idle");
+      dialogRef.current?.close();
       setFailed(true);
     }
   }
 
-  if (step === "leaving") return <p className="muted">Leaving...</p>;
-
-  if (step === "confirming") {
-    return (
-      <div className="card">
-        <p>{confirmQuestion}</p>
-        <div className="row">
-          <button className="button--primary" onClick={handleConfirm}>
-            Yes, leave
-          </button>
-          <button onClick={() => setStep("idle")}>Stay</button>
-        </div>
-      </div>
-    );
+  /** A click on the dimmed backdrop lands on the dialog itself, not its content: treat it as "Stay". */
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>): void {
+    if (event.target === event.currentTarget) close();
   }
 
   return (
     <div>
-      <button className="button--quiet" onClick={() => setStep("confirming")}>
+      <button className="button--quiet" onClick={open}>
         {label}
       </button>
       {failed && (
@@ -55,6 +58,34 @@ export function LeavePair({ label, confirmQuestion, onLeave }: LeavePairProps) {
           Couldn't reach the server. Please try again.
         </p>
       )}
+
+      <dialog
+        ref={dialogRef}
+        className="modal"
+        aria-labelledby={titleId}
+        onClick={handleBackdropClick}
+        // Esc fires "cancel"; once leaving, the request is sent, so the modal stays.
+        onCancel={(event) => leaving && event.preventDefault()}
+      >
+        <div className="modal__body">
+          <p className="kicker">{label}</p>
+          <h2 id={titleId}>{confirmQuestion}</h2>
+          {leaving ? (
+            <p className="status" role="status">
+              Leaving...
+            </p>
+          ) : (
+            <div className="row">
+              <button className="button--primary" onClick={handleConfirm}>
+                Yes, leave
+              </button>
+              <button autoFocus onClick={close}>
+                Stay
+              </button>
+            </div>
+          )}
+        </div>
+      </dialog>
     </div>
   );
 }
