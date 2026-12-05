@@ -8,7 +8,7 @@ How data moves through Tonight, with every file involved. This file is updated a
 
 | File | Job |
 |---|---|
-| `shared/src/index.ts` | Message types (`ClientMessage`, `ServerMessage`), HTTP body types, and the parse functions that turn untrusted input into typed values or `null`. |
+| `shared/src/index.ts` | Message types (`ClientMessage`, `ServerMessage`), HTTP body types, the game views (`GameView`, `RoundView`, `QuestionView`), and the parse functions that turn untrusted input into typed values or `null`. |
 
 ### server
 
@@ -24,26 +24,40 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
 | `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
 | `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Replaced by SQLite in step 10. |
-| `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. |
-| `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply` or `pair_changed`). Pure logic, no sockets; `connection.ts` carries it out. |
+| `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. Carries out each `MessageOutcome`, and injects the real id maker and question picker. |
+| `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply`, `pair_changed` or `game_changed`). Pure logic, no sockets; `connection.ts` carries it out. |
 | `server/src/presence.ts` | Which sockets are open for each player: a `Map` from token to a `Set` of sockets. Empty Sets are deleted, so "online" means "has a key". |
 | `server/src/pair-state.ts` | `pairStateFor`: builds the `pair_state` for one side (`partnerOnline` is about the other player). The only place that builds it. |
 | `server/src/notify-pair.ts` | Pushes `pair_state` to one player, to the partner, or to both, on all their open sockets. |
 | `server/src/send.ts` | Serializes a `ServerMessage` and sends it to a `MessageSink` (anything with `send(text)`: a real socket, or a recording object in tests). |
+| `server/src/game/game.ts` | The game as a state machine: `lobby`, `answering`, `finished`, `cancelled`. Pure functions; `applyEvent` is the only way a game changes, and the only place a round is completed. |
+| `server/src/game/questions.ts` | The question bank (written for couples still getting to know each other) and `pickQuestionIds`, a Fisher-Yates shuffle with an injectable `random`. |
+| `server/src/game/game-store.ts` | The `GameStore` interface and `GameRecord` (id, pair, created time, game). Refuses a second active game for a pair. |
+| `server/src/game/in-memory-game-store.ts` | A `GameStore` backed by a `Map`. Replaced by SQLite later. |
+| `server/src/game/play.ts` | Turns a player's action into a game event: finds the pair and slot, finds or creates the active game, applies the event, saves. Also `cancelActiveGame` and `latestGame`. |
+| `server/src/game/game-view.ts` | `gameViewFor(game, viewer)`: the only way game data leaves the server. Builds a per-player view and never includes an answer before `finished`. |
+| `server/src/game/game-state.ts` | `gameStateFor`: the `game_state` message for one player, from a game record (or `null`). |
 
 ### client
 
 | File | Job |
 |---|---|
 | `client/src/main.tsx` | Mounts React into the page. |
-| `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
+| `client/src/App.tsx` | Root screen. Picks what to show from the session, and for a paired couple, from the game phase (`PairedApp`). |
 | `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. Create an invite or join with a code; shows a kind message for each refusal. Hands the new token to `startSession`. |
 | `client/src/screens/waiting-screen.tsx` | Shows A the invite code and a countdown derived from `expiresAt`, and offers Cancel invite (a leave). |
-| `client/src/screens/paired-screen.tsx` | Shown once both are in the pair. Shows whether the partner is here, live, and offers Leave pair. |
+| `client/src/screens/paired-screen.tsx` | Home for a paired couple with no game running: tonight's game, whether the partner is here (live), Start, and Leave pair. |
+| `client/src/screens/game/lobby-screen.tsx` | After one partner taps Start: "You're in, waiting..." or "Your partner is ready, tap Start". |
+| `client/src/screens/game/question-screen.tsx` | One round: pick an option, then Lock in (two steps, so a mis-tap can be fixed). Shows whether the partner has locked in, never what. |
+| `client/src/screens/game/results-screen.tsx` | The reveal: an intro, then each round face down until Reveal is tapped, then the score and every round. The steps are local state. |
+| `client/src/screens/game/headline.ts` | The score line: a mood from the score, in English or Hinglish. The language is a pure function of the answers, so both phones show the same one. |
+| `client/src/components/round-progress.tsx` | "Round X of Y" and one square per round. |
+| `client/src/components/option-letter.ts` | Turns an option number into its letter: 0 is "A". |
 | `client/src/screens/ended-screen.tsx` | Shown to the partner who did not leave: "This pair has ended" and Start over. |
-| `client/src/components/leave-pair.tsx` | A leave button with an in-page "Are you sure?" step, then "Leaving..." until the server confirms. |
+| `client/src/components/leave-pair.tsx` | A leave button that asks "Are you sure?" in a native `<dialog>` modal, then "Leaving..." until the server confirms. |
 | `client/src/hooks/use-now.ts` | The current time, refreshed on an interval, for countdowns. |
-| `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`, `leave` and `forgetPair`. |
+| `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session (pair state and game) plus `startSession`, `leave`, `forgetPair`, `startGame` and `submitAnswer`. |
+| `client/src/hooks/use-held-results.ts` | Keeps the finished game on screen until this player taps Play again, so a partner who starts a new game cannot pull them out of the reveal. |
 | `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
 | `client/src/http/pairs-api.ts` | `createPair` and `joinPair`: HTTP calls to the pairing endpoints. Network failures return `null`; never throws. |
@@ -179,6 +193,7 @@ Things to notice:
 - When the client closes on purpose (token changed, screen unmounted), `connection.ts` does not report it, so the session is not overwritten.
 - `invite` is `{ code, expiresAt }` only while waiting for a partner, and `null` once paired or ended. The screen always shows the code from here, never from the `POST /pairs` reply, so a reload shows the same thing.
 - After replying, the server registers the socket in presence and pushes the partner a fresh `pair_state` (Flow 4).
+- While paired, the reply to `hello` also includes a `game_state` with the pair's latest game. That one line is how a reload or reconnect resumes mid-game (Flow 6).
 
 ## Flow 4: Push to the partner (presence)
 
@@ -259,7 +274,84 @@ Things to notice:
 - Both partners get the same `ended` fact. The client tells them apart with `leaveRequestedRef` in `use-session.ts`: the leaver goes straight to the start screen, the partner sees the calm ended screen.
 - Leaving while waiting cancels the invite. The code then refuses with `invite_ended`, with no extra code.
 - `handleMessage` returns what to do as data (`MessageOutcome`) and `connection.ts` does it: a functional core with an imperative shell.
-- Not yet: cancelling a game in progress (step 6) and hiding history (steps 9 and 10).
+- Leaving also cancels any game in progress (`cancelActiveGame`), and both get `game_state { cancelled }`. A cancelled game shows nothing, not even rounds both had answered.
+- Not yet: hiding history after leaving (lands with SQLite).
+
+## Flow 6: Play "Guess my answer"
+
+Both partners get the same questions at the same time. Each one picks their own answer, and a round is a match if they picked the same option. **No answer is sent to anyone until the game is finished.**
+
+### The state machine (`game.ts`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> lobby: first Start (game created)
+    lobby --> lobby: one Start
+    lobby --> answering: second Start (round 1)
+    answering --> answering: first answer (locked in)
+    answering --> answering: second answer, more rounds left (next round)
+    answering --> finished: second answer on the last round
+    lobby --> cancelled: a partner leaves
+    answering --> cancelled: a partner leaves
+    finished --> [*]
+    cancelled --> [*]
+```
+
+Things to notice:
+- **"The second one triggers it."** The second Start opens round 1; the second answer completes the round and opens the next. That decision lives in one place (`answer()` in `game.ts`), so a round can never complete twice.
+- "Locked in" is data (`answers.a` is set), not its own state.
+- Every event is checked: a wrong phase, an invalid option or a changed answer is refused with a reason. Repeating the same Start or the same answer is a harmless retry.
+- `applyEvent` never changes the game it is given; it returns a new one. New phases are built from `baseOf(game)`, so fields of an old phase (like `answers`) cannot leak into the next.
+- The timer is deliberately not here yet (see "Cut from the first version" in the README).
+
+### One round on the wire
+
+```mermaid
+sequenceDiagram
+    participant A as A's browser
+    participant SC as server connection.ts
+    participant HM as handle-message.ts
+    participant PL as play.ts
+    participant G as game.ts
+    participant GS as in-memory-game-store.ts
+    participant NP as notify-pair.ts
+    participant B as B's browser
+
+    A->>SC: { type: submit_answer, option: 2 }
+    SC->>HM: handleMessage
+    HM->>PL: playerAction(deps, A's token, { answer, 2 })
+    PL->>GS: findActiveGame(pair)
+    PL->>G: applyEvent(game, { answer, slot: a, option: 2 })
+    G-->>PL: answering, answers { a: 2 }
+    PL->>GS: saveGame
+    HM-->>SC: { kind: game_changed, pair, record }
+    SC->>NP: pushGameStateToBoth
+    NP-->>A: game_state { answering, yourAnswer: 2, partnerLockedIn: false }
+    NP-->>B: game_state { answering, yourAnswer: null, partnerLockedIn: true }
+    B->>SC: { type: submit_answer, option: 0 }
+    Note over SC,G: same path; the second answer saves round 1 into results and opens round 2
+    NP-->>A: game_state { answering, round: 1, yourAnswer: null, ... }
+    NP-->>B: game_state { answering, round: 1, yourAnswer: null, ... }
+    Note over A,B: ... after the last round: game_state { finished, rounds, matches } to both
+```
+
+### Three layers that stop an early reveal
+
+| Layer | Where | What it guarantees |
+|---|---|---|
+| State machine | `game.ts` | A round only completes when both answers are in; a cancelled game never moves to `finished`. |
+| View | `game-view.ts` | `gameViewFor` is the only exit. While `answering` it sends whether the partner locked in, never what, and never any earlier round from `results`. Only `finished` sends answers. |
+| Type | `shared/src/index.ts` | The `answering` variant of `GameView` has no field for the partner's answer, so even a mistake in the view would not compile. |
+
+Storing an answer is not the same as showing it: `results` fills up during the game, but nothing reads it for players until `finished`. Tests check whole views with `toEqual`, so any extra field fails them.
+
+### Resume, cancel, and the reveal
+
+- **Resume:** on `hello`, the server sends the latest game for the pair. A player who reloads mid-round lands on the same question, with their lock still in place.
+- **Cancel:** leaving cancels the active game (Flow 5). The cancelled game is kept as history, but shows nothing.
+- **The reveal is client-only.** The `finished` view already has every answer, so flipping rounds is local state in `results-screen.tsx`, and each phone flips at its own pace.
+- **Play again** sends `start_game`, which creates a new game in the lobby and pushes it to both. `use-held-results.ts` keeps the finished game on the partner's screen until they tap Play again themselves, with a note that the other is ready.
+- One game at a time: `findActiveGame` then create happens in one synchronous step, and Node runs each message handler to completion, so two Starts cannot create two games. The store also refuses a second active game, as a backstop.
 
 ## Which screen App shows
 
@@ -270,5 +362,9 @@ Things to notice:
 | `connecting` | "Connecting..." |
 | `needs_pairing` | `StartScreen`: create an invite, or join with a code |
 | `connected`, `waiting_for_partner`, with an invite | `WaitingScreen`: the code and a countdown from `expiresAt` |
-| `connected`, `paired` | `PairedScreen`: "Your partner is here" or "away", updated live |
+| `connected`, `paired`, results still held | `ResultsScreen`: the reveal, kept until this player taps Play again |
+| `connected`, `paired`, no game or `cancelled` | `PairedScreen`: tonight's game, partner here or away, Start |
+| `connected`, `paired`, `lobby` | `LobbyScreen`: waiting for the partner, or "tap Start" |
+| `connected`, `paired`, `answering` | `QuestionScreen` (remounted per round with `key={game.round}`) |
+| `connected`, `paired`, `finished`, released | "Connecting..." for a moment, until the new lobby arrives |
 | `connected`, `ended` | `EndedScreen`: "This pair has ended" and Start over (only the partner who did not leave sees it) |

@@ -20,8 +20,8 @@ Tonight gives each couple one short two-player game every night. Both partners p
 2. **Partner B** opens it and the two are **paired** until either one leaves. No new code every night.
 3. Each night, both see **tonight's game** and whether their partner is **online**.
 4. Either one taps **Start**. The app shows *"Waiting for your partner..."* until both are in.
-5. **Play: "Guess my answer".** Each round, both answer privately. Answers are **revealed only when both have locked in**.
-6. **Results:** match score and both answers side by side.
+5. **Play: "Guess my answer".** Each round, both answer privately and lock in. The next question opens once **both** have locked in. Answers stay **hidden until the last round**, so nobody can adjust to the other's answers.
+6. **The reveal:** together, they flip the rounds one at a time, then see the match score. Each phone flips at its own pace, and a partner who finishes first never pulls the other out of the reveal.
 7. *"Next game unlocks tomorrow."*
 
 Pairing happens once because a couple is a permanent pair, not strangers joining a party game. Asking for a code every night would be friction at exactly the moment the app should feel effortless.
@@ -43,14 +43,14 @@ A pair is its own record (`Pair: playerA, playerB, status, createdAt, endedAt`),
 
 ---
 
-## The one thing that must work: reveal when both lock in
+## The one thing that must work: no answer is seen before the reveal
 
 In practice, that means:
 
-- Neither partner ever sees the other's answer early. That includes the browser's network tab, not just the UI.
+- Neither partner sees any of the other's answers before the game is finished. That includes the browser's network tab, not just the UI.
 - If one partner locks in and their phone drops, the lock **survives**. On reconnect they land on the right screen.
-- If both lock in at the same moment, the reveal happens **exactly once**, for both.
-- If one partner leaves mid-round, nothing is revealed, even if they had already locked in.
+- If both lock in at the same moment, the game moves to the next round **exactly once**, for both.
+- If one partner leaves mid-game, nothing is revealed, even rounds both had already answered.
 
 ---
 
@@ -85,15 +85,17 @@ Client A                     Server                       Client B
    |                            |  stores X, does NOT send it  |
    |                            |  -- "partner locked in" -->  |
    |                            |  <--  "lock in: answer Y"    |
-   |  <-- reveal {X, Y} ------- | ------- reveal {X, Y} -->    |
+   |  <-- next question ------- | ------- next question -->    |
+   |              ... after the last round ...                 |
+   |  <-- results {all} ------- | ------- results {all} -->    |
 ```
 
 The server owns the game state instead of each browser, for four reasons:
 
 1. **Single source of truth.** Two copies of state drift apart: A's screen could say "both locked in" while B's says "waiting".
 2. **It survives disconnects.** When a phone kills the tab, anything held only in that browser is gone. The server still knows who locked in.
-3. **The reveal happens once.** When both lock in at the same moment, exactly one place decides "that's both, reveal now".
-4. **It withholds answers.** Storing answers on the server isn't enough. The server must not *send* one partner's answer to the other until both are locked in.
+3. **Each round ends once.** When both lock in at the same moment, exactly one place decides "that's both, next round".
+4. **It withholds answers.** Storing answers on the server isn't enough. The server must not *send* any answer to the other partner until the game is finished.
 
 ### Planned stack
 
@@ -113,7 +115,7 @@ The server owns the game state instead of each browser, for four reasons:
 - Pairing with an invite code
 - Leave pair (history hidden, deleted after 30 days)
 - Partner presence (online, away, reconnecting)
-- One game type, "Guess my answer", with reveal when both lock in
+- One game type, "Guess my answer", with every answer revealed at the end
 - Reconnect and resume mid-game
 - Results screen
 - Tests for the game state machine
@@ -137,12 +139,12 @@ The server owns the game state instead of each browser, for four reasons:
 
 - [x] Project scaffold (client + server, shared message types)
 - [x] Pairing with an invite code
-- [x] Leave pair (game cancel and history hiding land with steps 6 and 9)
+- [x] Leave pair, cancelling any game in progress (history hiding lands with SQLite)
 - [x] Partner presence over WebSocket
-- [ ] "Guess my answer" game state machine, with tests
-- [ ] Reveal when both lock in, with no early leaks
-- [ ] Reconnect and resume mid-game
-- [ ] Results screen
+- [x] "Guess my answer" game state machine, with tests
+- [x] Reveal at the end, with no early leaks (per-player views; tested on the wire)
+- [ ] Reconnect and resume mid-game (the server resumes on `hello`; client auto-reconnect is next)
+- [x] Results screen (tap-to-flip reveal, then the score)
 - [ ] Deploy and live demo link
 - [ ] AI-generated questions from both partners' preferences, with a fixed question bank as fallback
   - Interests picked from a fixed list of chips, never free text
