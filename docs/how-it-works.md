@@ -19,13 +19,13 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/http/read-json-body.ts` | Reads a request body (max 4 KB) and parses it as JSON. Returns `undefined` if it cannot. |
 | `server/src/http/pair-routes.ts` | Translates between HTTP and pairing: validates the body, calls pairing, maps results to status codes. |
 | `server/src/http/send-json.ts` | Writes a status code and a JSON body to the response. |
-| `server/src/pairing.ts` | The pairing rules: create an invite, join with a code, every refusal reason. No HTTP, no sockets. |
+| `server/src/pairing.ts` | The pairing rules: create an invite, join with a code (every refusal reason), leave a pair (idempotent). No HTTP, no sockets. |
 | `server/src/invite-code.ts` | Generates random invite codes and normalizes what people type. |
 | `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
 | `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
 | `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Replaced by SQLite in step 10. |
 | `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. |
-| `server/src/handle-message.ts` | Decides the reply to a valid client message. Pure logic, no sockets. |
+| `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply` or `pair_changed`). Pure logic, no sockets; `connection.ts` carries it out. |
 | `server/src/presence.ts` | Which sockets are open for each player: a `Map` from token to a `Set` of sockets. Empty Sets are deleted, so "online" means "has a key". |
 | `server/src/pair-state.ts` | `pairStateFor`: builds the `pair_state` for one side (`partnerOnline` is about the other player). The only place that builds it. |
 | `server/src/notify-pair.ts` | Pushes `pair_state` to one player, to the partner, or to both, on all their open sockets. |
@@ -38,10 +38,12 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `client/src/main.tsx` | Mounts React into the page. |
 | `client/src/App.tsx` | Root screen. Picks what to show from the session kind. |
 | `client/src/screens/start-screen.tsx` | Start screen for a player with no pair. Create an invite or join with a code; shows a kind message for each refusal. Hands the new token to `startSession`. |
-| `client/src/screens/waiting-screen.tsx` | Shows A the invite code and a countdown derived from `expiresAt`. |
-| `client/src/screens/paired-screen.tsx` | Shown once both are in the pair. Shows whether the partner is here, live. |
+| `client/src/screens/waiting-screen.tsx` | Shows A the invite code and a countdown derived from `expiresAt`, and offers Cancel invite (a leave). |
+| `client/src/screens/paired-screen.tsx` | Shown once both are in the pair. Shows whether the partner is here, live, and offers Leave pair. |
+| `client/src/screens/ended-screen.tsx` | Shown to the partner who did not leave: "This pair has ended" and Start over. |
+| `client/src/components/leave-pair.tsx` | A leave button with an in-page "Are you sure?" step, then "Leaving..." until the server confirms. |
 | `client/src/hooks/use-now.ts` | The current time, refreshed on an interval, for countdowns. |
-| `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`. |
+| `client/src/hooks/use-session.ts` | Holds the token in React state, connects while a token exists, and exposes the session plus `startSession`, `leave` and `forgetPair`. |
 | `client/src/socket/connection.ts` | Thin wrapper over the browser WebSocket. Reports open, message and close (but not closes we caused). |
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
 | `client/src/http/pairs-api.ts` | `createPair` and `joinPair`: HTTP calls to the pairing endpoints. Network failures return `null`; never throws. |
@@ -225,6 +227,40 @@ Things to notice:
 - An `unknown_player` hello is never registered, so made-up tokens take no memory and trigger no pushes.
 - A socket that says `hello` twice is removed under the old token first, so it never counts as two players.
 
+## Flow 5: Leave a pair
+
+Either partner can end the pair at any time. Leaving is **confirmed**, not optimistic: the leaver forgets their token only after the server says the pair has ended. If the `leave` message were lost and the token already gone, the leaver could not retry and the partner would be stuck in a pair with nobody.
+
+```mermaid
+sequenceDiagram
+    participant A as A's browser (leaver)
+    participant SC as server connection.ts
+    participant HM as handle-message.ts
+    participant P as pairing.ts
+    participant NP as notify-pair.ts
+    participant B as B's browser
+
+    A->>A: Leave pair, "Yes, leave", shows "Leaving..."
+    A->>SC: { type: leave }
+    SC->>HM: handleMessage(leave, { senderToken: A's token, ... })
+    HM->>P: leavePair(store, A's token, now)
+    P-->>HM: { ok: true, pair (ended) }
+    HM-->>SC: { kind: pair_changed, pair }
+    SC->>NP: pushPairStateToBoth(pair, presence)
+    NP-->>A: pair_state { status: ended }
+    NP-->>B: pair_state { status: ended }
+    A->>A: leave was requested, so forgetPair(): start screen
+    B->>B: EndedScreen; Start over calls forgetPair()
+```
+
+Things to notice:
+- `leave` carries no token. The server uses the token from this socket's earlier `hello` (the closure in `connection.ts`). Before a successful `hello`, it replies `error: not_identified`.
+- `leavePair` is idempotent: leaving an ended pair succeeds and keeps the first `endedAt`, so a retry after a dropped connection is safe.
+- Both partners get the same `ended` fact. The client tells them apart with `leaveRequestedRef` in `use-session.ts`: the leaver goes straight to the start screen, the partner sees the calm ended screen.
+- Leaving while waiting cancels the invite. The code then refuses with `invite_ended`, with no extra code.
+- `handleMessage` returns what to do as data (`MessageOutcome`) and `connection.ts` does it: a functional core with an imperative shell.
+- Not yet: cancelling a game in progress (step 6) and hiding history (steps 9 and 10).
+
 ## Which screen App shows
 
 `App.tsx` picks a screen from the session alone:
@@ -235,4 +271,4 @@ Things to notice:
 | `needs_pairing` | `StartScreen`: create an invite, or join with a code |
 | `connected`, `waiting_for_partner`, with an invite | `WaitingScreen`: the code and a countdown from `expiresAt` |
 | `connected`, `paired` | `PairedScreen`: "Your partner is here" or "away", updated live |
-| `connected`, `ended` | Raw status (temporary, until the ended screen in step 4) |
+| `connected`, `ended` | `EndedScreen`: "This pair has ended" and Start over (only the partner who did not leave sees it) |

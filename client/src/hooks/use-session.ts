@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ServerMessage } from "@tonight/shared";
 import { SERVER_URL } from "../config.ts";
-import { connectToServer } from "../socket/connection.ts";
+import { connectToServer, type Connection } from "../socket/connection.ts";
 import {
   forgetPlayerToken,
   loadPlayerToken,
@@ -25,27 +25,51 @@ export type Session =
 /** What useSession hands to the screens. */
 export type SessionHandle = {
   session: Session;
+  /** Begins a session with a token from `POST /pairs` or `POST /pairs/join`. */
   startSession: (token: string) => void;
+  /**
+   * Asks the server to end the pair. The token is forgotten only once the server
+   * confirms with `pair_state: ended`, so a lost message never strands the partner.
+   * Returns whether the request was sent.
+   */
+  leave: () => boolean;
+  /** Forgets the token and returns to the start screen, e.g. after the partner left. */
+  forgetPair: () => void;
 };
 
 /**
  * Connects to the server for as long as the calling component is mounted.
  *
- * @returns The current session, and `startSession` to begin one with a token from the server
+ * @returns The current session, and the actions that change it.
  */
 export function useSession(): SessionHandle {
   const [session, setSession] = useState<Session>(() =>
-    loadPlayerToken() === null
-      ? { kind: "needs_pairing" }
-      : { kind: "connecting" },
+    loadPlayerToken() === null ? { kind: "needs_pairing" } : { kind: "connecting" },
   );
-
   const [token, setToken] = useState(() => loadPlayerToken());
+
+  // Refs, not state: changing them must not re-render or reconnect.
+  const connectionRef = useRef<Connection | null>(null);
+  // True after this player asked to leave, so their own "ended" means "go to the start".
+  const leaveRequestedRef = useRef(false);
 
   const startSession = (newToken: string) => {
     setSession({ kind: "connecting" });
     setToken(newToken);
     savePlayerToken(newToken);
+  };
+
+  const forgetPair = useCallback(() => {
+    leaveRequestedRef.current = false;
+    forgetPlayerToken();
+    setToken(null);
+    setSession({ kind: "needs_pairing" });
+  }, []);
+
+  const leave = () => {
+    const sent = connectionRef.current?.send({ type: "leave" }) ?? false;
+    if (sent) leaveRequestedRef.current = true;
+    return sent;
   };
 
   useEffect(() => {
@@ -56,20 +80,27 @@ export function useSession(): SessionHandle {
       onMessage: (message) => {
         if (message.type === "unknown_player") {
           // The saved token is dead, so this is a new player again.
-          setToken(null);
-          forgetPlayerToken();
-          setSession({ kind: "needs_pairing" });
+          forgetPair();
         }
         if (message.type === "pair_state") {
+          // The server confirmed our own leave: straight to the start screen.
+          if (message.status === "ended" && leaveRequestedRef.current) {
+            forgetPair();
+            return;
+          }
           setSession({ kind: "connected", pairState: message });
         }
       },
       // We still know who the player is; reconnecting comes in roadmap step 8.
       onClose: () => setSession({ kind: "connecting" }),
     });
+    connectionRef.current = connection;
 
-    return () => connection.close();
-  }, [token]);
+    return () => {
+      connectionRef.current = null;
+      connection.close();
+    };
+  }, [token, forgetPair]);
 
-  return { session, startSession };
+  return { session, startSession, leave, forgetPair };
 }

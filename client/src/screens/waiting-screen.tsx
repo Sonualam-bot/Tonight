@@ -1,4 +1,5 @@
 import type { PairInvite } from "@tonight/shared";
+import { LeavePair } from "../components/leave-pair.tsx";
 import { useNow } from "../hooks/use-now.ts";
 
 /** How often the countdown refreshes. */
@@ -8,12 +9,14 @@ const TICK_MS = 1000;
 type WaitingScreenProps = {
   /** The invite to share, from the server's `pair_state`. */
   invite: PairInvite;
+  /** Cancels the invite by leaving the pair; returns whether the request was sent. */
+  onCancel: () => boolean;
 };
 
 /**
  * Shown to player A after creating an invite: the code to share and how long it lasts.
  */
-export function WaitingScreen({ invite }: WaitingScreenProps) {
+export function WaitingScreen({ invite, onCancel }: WaitingScreenProps) {
   const now = useNow(TICK_MS);
   const secondsLeft = secondsUntil(invite.expiresAt, now);
 
@@ -27,6 +30,12 @@ export function WaitingScreen({ invite }: WaitingScreenProps) {
         <p>This code has expired.</p>
       )}
       <p>Waiting for your partner to join...</p>
+      {/* Also the way out of an expired code: cancel, then create a new one. */}
+      <LeavePair
+        label="Cancel invite"
+        confirmQuestion="Cancel this invite? The code will stop working."
+        onLeave={onCancel}
+      />
     </main>
   );
 }

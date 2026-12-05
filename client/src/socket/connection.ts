@@ -9,7 +9,8 @@ export type ConnectionHandlers = {
 
 /** An open link to the server. */
 export type Connection = {
-  send(message: ClientMessage): void;
+  /** Sends a message if the socket is open. Returns whether it was sent. */
+  send(message: ClientMessage): boolean;
   close(): void;
 };
 
@@ -37,7 +38,12 @@ export function connectToServer(
   });
 
   return {
-    send: (message) => socket.send(JSON.stringify(message)),
+    send: (message) => {
+      // The browser throws if a socket is still connecting, and drops data once closed.
+      if (socket.readyState !== WebSocket.OPEN) return false;
+      socket.send(JSON.stringify(message));
+      return true;
+    },
     close: () => {
       closedOnPurpose = true;
       socket.close();

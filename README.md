@@ -136,7 +136,7 @@ The server owns the game state instead of each browser, for four reasons:
 
 - [x] Project scaffold (client + server, shared message types)
 - [x] Pairing with an invite code
-- [ ] Leave pair, with game cancelled and history hidden
+- [x] Leave pair (game cancel and history hiding land with steps 6 and 9)
 - [x] Partner presence over WebSocket
 - [ ] "Guess my answer" game state machine, with tests
 - [ ] Reveal when both lock in, with no early leaks
