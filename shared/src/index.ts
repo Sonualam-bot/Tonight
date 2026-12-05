@@ -116,3 +116,47 @@ export function parseJoinPairRequest(data: unknown): JoinPairRequest | null {
 
   return { code: body.code, existingToken: body.existingToken };
 }
+
+/** A question as players see it: text and the four options, numbered 0-3 by position. */
+export type QuestionView = {
+  text: string;
+  options: string[];
+};
+
+/** One revealed round, from the viewer's side. */
+export type RoundView = {
+  question: QuestionView;
+  yourAnswer: number;
+  partnerAnswer: number;
+};
+
+/**
+ * The game as one player may see it. Built per player by the server, in "you" and
+ * "partner" terms. While answering there is deliberately no field for the partner's
+ * answer, so it cannot be sent early, even by mistake.
+ */
+export type GameView =
+  | { phase: "lobby"; youStarted: boolean; partnerStarted: boolean }
+  | {
+      phase: "answering";
+      /** Zero-based; show `round + 1` to people. */
+      round: number;
+      totalRounds: number;
+      question: QuestionView;
+      /** Your locked-in option, or null if you have not answered yet. */
+      yourAnswer: number | null;
+      /** Only whether the partner has answered, never what. */
+      partnerLockedIn: boolean;
+    }
+  | {
+      phase: "revealed";
+      round: number;
+      totalRounds: number;
+      question: QuestionView;
+      yourAnswer: number;
+      partnerAnswer: number;
+      youReady: boolean;
+      partnerReady: boolean;
+    }
+  | { phase: "finished"; rounds: RoundView[]; matches: number }
+  | { phase: "cancelled" };
