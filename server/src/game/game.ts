@@ -3,7 +3,7 @@ import type { GameRefusal } from "@tonight/shared";
 /**
  * The "Guess my answer" game as a state machine: pure functions, no sockets, no clock.
  * Every change goes through `applyEvent`, so there is exactly one place that decides
- * "that's both answers, reveal now".
+ * "that's both answers, save the round and move on". Answers are only shown at the end.
  */
 
 /** Which player: A created the invite, B joined it. Never a token, so tokens cannot leak into games. */
@@ -12,15 +12,16 @@ export type Slot = "a" | "b";
 /** Every question has this many options, numbered from 0. */
 export const OPTION_COUNT = 4;
 
-/** One revealed round: the question and both players' answers (option numbers). */
+/** One completed round: the question and both players' answers (option numbers). */
 export type RoundResult = {
   questionId: string;
   answers: Record<Slot, number>;
 };
 
-/** What every phase carries: the questions for this game and the rounds revealed so far. */
+/** What every phase carries: the questions for this game and the rounds completed so far. */
 type GameBase = {
   questionIds: string[];
+  /** Completed rounds. Stored as they happen, but only shown to players once the game is finished. */
   results: RoundResult[];
 };
 
@@ -28,15 +29,13 @@ type GameBase = {
  * The game, in exactly one phase at a time.
  * - `lobby`: waiting until both have tapped Start.
  * - `answering`: the round is open; `answers` holds whoever has locked in.
- * - `revealed`: both answered; the round is in `results`. Waiting until both tap Next.
- * - `finished`: every round was played.
- * - `cancelled`: someone left before the end. A half-answered round is never revealed.
+ * - `finished`: every round was played; now, and only now, the answers are revealed.
+ * - `cancelled`: someone left before the end. Nothing is ever revealed.
  */
 export type Game = GameBase &
   (
     | { phase: "lobby"; startedBy: Slot[] }
     | { phase: "answering"; round: number; answers: Partial<Record<Slot, number>> }
-    | { phase: "revealed"; round: number; readyForNext: Slot[] }
     | { phase: "finished" }
     | { phase: "cancelled" }
   );
@@ -45,7 +44,6 @@ export type Game = GameBase &
 export type GameEvent =
   | { type: "start"; slot: Slot }
   | { type: "answer"; slot: Slot; option: number }
-  | { type: "next"; slot: Slot }
   | { type: "cancel" };
 
 /** The new game, or why the event was refused. The game passed in is never changed. */
@@ -63,7 +61,7 @@ export function newGame(questionIds: string[]): Game {
 
 /**
  * Applies one event and returns the next game, or refuses it.
- * Retries are harmless: repeating a Start, an identical answer, or a Next changes nothing.
+ * Retries are harmless: repeating a Start or an identical answer changes nothing.
  *
  * @param game - The current game. Never changed.
  * @param event - What happened.
@@ -78,13 +76,11 @@ export function applyEvent(game: Game, event: GameEvent): GameResult {
       return start(game, event.slot);
     case "answer":
       return answer(game, event.slot, event.option);
-    case "next":
-      return next(game, event.slot);
   }
 }
 
 /**
- * Whether the game is still being played (lobby, answering or revealed), as opposed to over.
+ * Whether the game is still being played (lobby or answering), as opposed to over.
  *
  * @param game - Any game.
  * @returns `true` until the game is finished or cancelled.
@@ -96,7 +92,7 @@ export function isGameActive(game: Game): boolean {
 /**
  * Counts the rounds where both players picked the same option.
  *
- * @param results - The revealed rounds.
+ * @param results - The completed rounds.
  * @returns How many matched.
  */
 export function matchCount(results: RoundResult[]): number {
@@ -114,7 +110,7 @@ function start(game: Game, slot: Slot): GameResult {
   return accept({ ...baseOf(game), phase: "answering", round: 0, answers: {} });
 }
 
-/** Locks in one answer; reveals the round the moment the second one arrives. */
+/** Locks in one answer; saves the round and moves on the moment the second one arrives. */
 function answer(game: Game, slot: Slot, option: number): GameResult {
   if (game.phase !== "answering") return refuse("wrong_phase");
   if (!isValidOption(option)) return refuse("invalid_option");
@@ -130,37 +126,19 @@ function answer(game: Game, slot: Slot, option: number): GameResult {
     return accept({ ...baseOf(game), phase: "answering", round: game.round, answers });
   }
 
-  // Both are in: this is the only place a round is ever revealed.
-  const revealedRound: RoundResult = {
+  // Both are in: this is the only place a round is ever completed.
+  const completedRound: RoundResult = {
     questionId: game.questionIds[game.round],
     answers: { a: answers.a, b: answers.b },
   };
-  return accept({
-    questionIds: game.questionIds,
-    results: [...game.results, revealedRound],
-    phase: "revealed",
-    round: game.round,
-    readyForNext: [],
-  });
-}
-
-/** Records a Next; opens the next round, or finishes, once both are ready. */
-function next(game: Game, slot: Slot): GameResult {
-  if (game.phase !== "revealed") return refuse("wrong_phase");
-  if (game.readyForNext.includes(slot)) return accept(game); // retry
-
-  const readyForNext = [...game.readyForNext, slot];
-  if (!bothIn(readyForNext)) {
-    return accept({ ...baseOf(game), phase: "revealed", round: game.round, readyForNext });
-  }
+  const base: GameBase = { questionIds: game.questionIds, results: [...game.results, completedRound] };
 
   const nextRound = game.round + 1;
-  if (nextRound >= game.questionIds.length) return accept({ ...baseOf(game), phase: "finished" });
-
-  return accept({ ...baseOf(game), phase: "answering", round: nextRound, answers: {} });
+  if (nextRound >= game.questionIds.length) return accept({ ...base, phase: "finished" });
+  return accept({ ...base, phase: "answering", round: nextRound, answers: {} });
 }
 
-/** Ends the game early. A finished game stays finished; only revealed rounds are kept. */
+/** Ends the game early. A finished game stays finished; completed rounds are kept but never shown. */
 function cancel(game: Game): Game {
   if (game.phase === "finished" || game.phase === "cancelled") return game;
   return { ...baseOf(game), phase: "cancelled" };

@@ -65,28 +65,23 @@ describe("gameViewFor: answering", () => {
   });
 });
 
-describe("gameViewFor: revealed", () => {
-  it("shows both answers, each from the viewer's side", () => {
+describe("gameViewFor: answering a later round", () => {
+  it("never shows an earlier round's answers before the game is finished", () => {
     const game = play(
       startedGame(),
       { type: "answer", slot: "a", option: 1 },
       { type: "answer", slot: "b", option: 3 },
     );
 
-    expect(gameViewFor(game, "a")).toMatchObject({ phase: "revealed", yourAnswer: 1, partnerAnswer: 3 });
-    expect(gameViewFor(game, "b")).toMatchObject({ phase: "revealed", yourAnswer: 3, partnerAnswer: 1 });
-  });
-
-  it("tells each player who is ready for the next round", () => {
-    const game = play(
-      startedGame(),
-      { type: "answer", slot: "a", option: 1 },
-      { type: "answer", slot: "b", option: 3 },
-      { type: "next", slot: "b" },
-    );
-
-    expect(gameViewFor(game, "a")).toMatchObject({ youReady: false, partnerReady: true });
-    expect(gameViewFor(game, "b")).toMatchObject({ youReady: true, partnerReady: false });
+    // toEqual on the whole view: round 1's answers are stored, but must not appear here.
+    expect(gameViewFor(game, "a")).toEqual({
+      phase: "answering",
+      round: 1,
+      totalRounds: 2,
+      question: { text: SECOND.text, options: [...SECOND.options] },
+      yourAnswer: null,
+      partnerLockedIn: false,
+    });
   });
 });
 
@@ -96,12 +91,8 @@ describe("gameViewFor: finished", () => {
       startedGame(),
       { type: "answer", slot: "a", option: 1 },
       { type: "answer", slot: "b", option: 1 },
-      { type: "next", slot: "a" },
-      { type: "next", slot: "b" },
       { type: "answer", slot: "a", option: 0 },
       { type: "answer", slot: "b", option: 2 },
-      { type: "next", slot: "a" },
-      { type: "next", slot: "b" },
     );
 
     const view = gameViewFor(game, "b");

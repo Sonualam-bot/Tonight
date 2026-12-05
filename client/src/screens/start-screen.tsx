@@ -86,14 +86,21 @@ export function StartScreen({ onPairStarted }: StartScreenProps) {
   const isBusy = pending !== null;
 
   return (
-    <main>
-      <h1>Tonight</h1>
+    <main className="screen">
+      <p className="brand">Tonight</p>
+      <h1>One small game, every night, just the two of you.</h1>
 
-      <button onClick={handleCreateInvite} disabled={isBusy}>
-        {pending === "create" ? "Creating..." : "Create invite"}
-      </button>
+      <section className="card">
+        <h2>Start a pair</h2>
+        <p className="muted">Get a code and send it to your partner.</p>
+        <button className="button--primary" onClick={handleCreateInvite} disabled={isBusy}>
+          {pending === "create" ? "Creating..." : "Create invite"}
+        </button>
+      </section>
 
-      <form onSubmit={handleJoin}>
+      <p className="divider">or</p>
+
+      <form className="card" onSubmit={handleJoin}>
         <label htmlFor="invite-code">Have a code from your partner?</label>
         <input
           id="invite-code"
@@ -109,7 +116,11 @@ export function StartScreen({ onPairStarted }: StartScreenProps) {
         </button>
       </form>
 
-      {error !== null && <p role="alert">{error}</p>}
+      {error !== null && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
     </main>
   );
 }

@@ -8,10 +8,7 @@ import type { GameRecord, GameStore } from "./game-store.ts";
 export const GAME_ROUNDS = 5;
 
 /** What a player can do in a game. The server works out which slot they are. */
-export type PlayerAction =
-  | { type: "start" }
-  | { type: "answer"; option: number }
-  | { type: "next" };
+export type PlayerAction = { type: "start" } | { type: "answer"; option: number };
 
 /** Everything a game action needs, passed in so tests can supply their own. */
 export type PlayDeps = {
@@ -118,7 +115,5 @@ function toEvent(action: PlayerAction, slot: Slot): GameEvent {
       return { type: "start", slot };
     case "answer":
       return { type: "answer", slot, option: action.option };
-    case "next":
-      return { type: "next", slot };
   }
 }

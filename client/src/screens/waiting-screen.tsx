@@ -21,15 +21,19 @@ export function WaitingScreen({ invite, onCancel }: WaitingScreenProps) {
   const secondsLeft = secondsUntil(invite.expiresAt, now);
 
   return (
-    <main>
-      <h1>Share this code</h1>
-      <p className="invite-code">{invite.code}</p>
-      {secondsLeft > 0 ? (
-        <p>Expires in {formatCountdown(secondsLeft)}</p>
-      ) : (
-        <p>This code has expired.</p>
-      )}
-      <p>Waiting for your partner to join...</p>
+    <main className="screen">
+      <p className="brand">Tonight</p>
+      <section className="card">
+        <p className="kicker">Your invite</p>
+        <h1>Share this code</h1>
+        <p className="invite-code">{invite.code}</p>
+        {secondsLeft > 0 ? (
+          <p className="muted">Expires in {formatCountdown(secondsLeft)}</p>
+        ) : (
+          <p className="alert">This code has expired. Cancel it and create a new one.</p>
+        )}
+      </section>
+      <p className="status">Waiting for your partner to join...</p>
       {/* Also the way out of an expired code: cancel, then create a new one. */}
       <LeavePair
         label="Cancel invite"

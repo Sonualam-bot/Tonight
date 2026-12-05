@@ -29,22 +29,32 @@ export function LeavePair({ label, confirmQuestion, onLeave }: LeavePairProps) {
     }
   }
 
-  if (step === "leaving") return <p>Leaving...</p>;
+  if (step === "leaving") return <p className="muted">Leaving...</p>;
 
   if (step === "confirming") {
     return (
-      <div>
+      <div className="card">
         <p>{confirmQuestion}</p>
-        <button onClick={handleConfirm}>Yes, leave</button>
-        <button onClick={() => setStep("idle")}>Stay</button>
+        <div className="row">
+          <button className="button--primary" onClick={handleConfirm}>
+            Yes, leave
+          </button>
+          <button onClick={() => setStep("idle")}>Stay</button>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
-      <button onClick={() => setStep("confirming")}>{label}</button>
-      {failed && <p role="alert">Couldn't reach the server. Please try again.</p>}
+      <button className="button--quiet" onClick={() => setStep("confirming")}>
+        {label}
+      </button>
+      {failed && (
+        <p className="alert" role="alert">
+          Couldn't reach the server. Please try again.
+        </p>
+      )}
     </div>
   );
 }

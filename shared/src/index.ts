@@ -17,8 +17,7 @@ export type ClientMessage =
       type: "submit_answer";
       /** The chosen option, 0-3. The server checks the range. */
       option: number;
-    }
-  | { /** Ready for the next round after the reveal. */ type: "next_round" };
+    };
 
 /** Why the game refused an action. Most are harmless retries or taps that arrived late. */
 export type GameRefusal = "wrong_phase" | "already_answered" | "invalid_option" | "game_over";
@@ -92,7 +91,6 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 
   if (message.type === "leave") return { type: "leave" };
   if (message.type === "start_game") return { type: "start_game" };
-  if (message.type === "next_round") return { type: "next_round" };
 
   if (message.type === "submit_answer" && typeof message.option === "number") {
     return { type: "submit_answer", option: message.option };
@@ -151,7 +149,7 @@ export type QuestionView = {
   options: string[];
 };
 
-/** One revealed round, from the viewer's side. */
+/** One round as shown at the end, from the viewer's side. */
 export type RoundView = {
   question: QuestionView;
   yourAnswer: number;
@@ -160,8 +158,8 @@ export type RoundView = {
 
 /**
  * The game as one player may see it. Built per player by the server, in "you" and
- * "partner" terms. While answering there is deliberately no field for the partner's
- * answer, so it cannot be sent early, even by mistake.
+ * "partner" terms. Answers are revealed only when `finished`: before that there is
+ * deliberately no field for the partner's answer, so it cannot be sent early, even by mistake.
  */
 export type GameView =
   | { phase: "lobby"; youStarted: boolean; partnerStarted: boolean }
@@ -175,16 +173,6 @@ export type GameView =
       yourAnswer: number | null;
       /** Only whether the partner has answered, never what. */
       partnerLockedIn: boolean;
-    }
-  | {
-      phase: "revealed";
-      round: number;
-      totalRounds: number;
-      question: QuestionView;
-      yourAnswer: number;
-      partnerAnswer: number;
-      youReady: boolean;
-      partnerReady: boolean;
     }
   | { phase: "finished"; rounds: RoundView[]; matches: number }
   | { phase: "cancelled" };

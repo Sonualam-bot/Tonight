@@ -10,10 +10,15 @@ type EndedScreenProps = {
  */
 export function EndedScreen({ onStartOver }: EndedScreenProps) {
   return (
-    <main>
-      <h1>This pair has ended</h1>
-      <p>You can start a new one whenever you're ready.</p>
-      <button onClick={onStartOver}>Start over</button>
+    <main className="screen">
+      <p className="brand">Tonight</p>
+      <section className="card">
+        <h1>This pair has ended</h1>
+        <p className="muted">You can start a new one whenever you're ready.</p>
+        <button className="button--primary" onClick={onStartOver}>
+          Start over
+        </button>
+      </section>
     </main>
   );
 }

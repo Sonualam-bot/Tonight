@@ -59,8 +59,6 @@ export function handleMessage(message: ClientMessage, context: MessageContext): 
       return handlePlay({ type: "start" }, context);
     case "submit_answer":
       return handlePlay({ type: "answer", option: message.option }, context);
-    case "next_round":
-      return handlePlay({ type: "next" }, context);
   }
 }
 

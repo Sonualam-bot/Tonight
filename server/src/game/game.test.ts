@@ -23,11 +23,6 @@ function answerBoth(game: Game, optionA: number, optionB: number): Game {
   return apply(afterA, { type: "answer", slot: "b", option: optionB });
 }
 
-/** Both players tap Next. */
-function nextBoth(game: Game): Game {
-  return apply(apply(game, { type: "next", slot: "a" }), { type: "next", slot: "b" });
-}
-
 describe("newGame", () => {
   it("starts in the lobby with nobody in and nothing answered", () => {
     expect(newGame(QUESTIONS)).toEqual({
@@ -100,54 +95,32 @@ describe("answer", () => {
     expect(result).toEqual({ ok: false, reason: "invalid_option" });
   });
 
-  it("reveals the round the moment the second answer arrives", () => {
+  it("saves the round and opens the next one the moment the second answer arrives", () => {
     const game = answerBoth(startedGame(), 1, 3);
 
-    expect(game).toMatchObject({ phase: "revealed", round: 0, readyForNext: [] });
+    expect(game).toMatchObject({ phase: "answering", round: 1, answers: {} });
     expect(game.results).toEqual([{ questionId: "q1", answers: { a: 1, b: 3 } }]);
   });
 
-  it("reveals the same way whoever answers first", () => {
+  it("saves the round the same way whoever answers first", () => {
     const afterB = apply(startedGame(), { type: "answer", slot: "b", option: 3 });
     const game = apply(afterB, { type: "answer", slot: "a", option: 1 });
 
     expect(game.results).toEqual([{ questionId: "q1", answers: { a: 1, b: 3 } }]);
   });
-});
 
-describe("next", () => {
-  it("is refused while the round is still being answered", () => {
-    const result = applyEvent(startedGame(), { type: "next", slot: "a" });
+  it("does not carry one round's answers into the next", () => {
+    const game = answerBoth(startedGame(), 1, 3);
 
-    expect(result).toEqual({ ok: false, reason: "wrong_phase" });
+    const result = applyEvent(game, { type: "answer", slot: "a", option: 2 });
+
+    expect(result).toMatchObject({ ok: true, game: { answers: { a: 2 } } });
   });
 
-  it("waits for the slower reader before moving on", () => {
-    const revealed = answerBoth(startedGame(), 0, 0);
-
-    const game = apply(revealed, { type: "next", slot: "a" });
-
-    expect(game).toMatchObject({ phase: "revealed", round: 0, readyForNext: ["a"] });
-  });
-
-  it("treats a repeated Next from the same player as a harmless retry", () => {
-    const once = apply(answerBoth(startedGame(), 0, 0), { type: "next", slot: "a" });
-
-    const twice = apply(once, { type: "next", slot: "a" });
-
-    expect(twice).toEqual(once);
-  });
-
-  it("opens the next round, with no answers, once both tap Next", () => {
-    const game = nextBoth(answerBoth(startedGame(), 0, 0));
-
-    expect(game).toMatchObject({ phase: "answering", round: 1, answers: {} });
-  });
-
-  it("finishes after the last round, keeping every result", () => {
+  it("finishes after the last round, keeping every result in order", () => {
     let game = startedGame();
     for (let round = 0; round < QUESTIONS.length; round++) {
-      game = nextBoth(answerBoth(game, round, round));
+      game = answerBoth(game, round, round);
     }
 
     expect(game.phase).toBe("finished");
@@ -174,7 +147,7 @@ describe("cancel", () => {
   it("leaves a finished game finished", () => {
     let game = startedGame();
     for (let round = 0; round < QUESTIONS.length; round++) {
-      game = nextBoth(answerBoth(game, 0, 0));
+      game = answerBoth(game, 0, 0);
     }
 
     expect(apply(game, { type: "cancel" }).phase).toBe("finished");
@@ -187,7 +160,7 @@ describe("cancel", () => {
       ok: false,
       reason: "game_over",
     });
-    expect(applyEvent(cancelled, { type: "next", slot: "a" })).toEqual({
+    expect(applyEvent(cancelled, { type: "start", slot: "a" })).toEqual({
       ok: false,
       reason: "game_over",
     });
@@ -208,9 +181,9 @@ describe("applyEvent is pure", () => {
 describe("matchCount", () => {
   it("counts the rounds where both picked the same option", () => {
     let game = startedGame();
-    game = nextBoth(answerBoth(game, 1, 1)); // match
-    game = nextBoth(answerBoth(game, 0, 2)); // no match
-    game = nextBoth(answerBoth(game, 3, 3)); // match
+    game = answerBoth(game, 1, 1); // match
+    game = answerBoth(game, 0, 2); // no match
+    game = answerBoth(game, 3, 3); // match
 
     expect(matchCount(game.results)).toBe(2);
   });

@@ -28,26 +28,13 @@ export function gameViewFor(game: Game, viewer: Slot): GameView {
         totalRounds: game.questionIds.length,
         question: questionViewOf(game.questionIds[game.round]),
         yourAnswer: game.answers[viewer] ?? null,
-        // Whether the partner answered, never what: the option itself stays on the server.
+        // Whether the partner answered, never what. Earlier rounds in `results` are never
+        // sent here either: answers stay on the server until the game is finished.
         partnerLockedIn: game.answers[partner] !== undefined,
       };
 
-    case "revealed": {
-      // Both answered, so both answers may now be sent.
-      const result = game.results[game.round];
-      return {
-        phase: "revealed",
-        round: game.round,
-        totalRounds: game.questionIds.length,
-        question: questionViewOf(result.questionId),
-        yourAnswer: result.answers[viewer],
-        partnerAnswer: result.answers[partner],
-        youReady: game.readyForNext.includes(viewer),
-        partnerReady: game.readyForNext.includes(partner),
-      };
-    }
-
     case "finished":
+      // The game is over, so every answer may now be sent.
       return {
         phase: "finished",
         rounds: game.results.map((result) => roundViewOf(result, viewer)),
@@ -64,7 +51,7 @@ function partnerOf(slot: Slot): Slot {
   return slot === "a" ? "b" : "a";
 }
 
-/** One revealed round from the viewer's side. */
+/** One completed round from the viewer's side. */
 function roundViewOf(result: RoundResult, viewer: Slot): RoundView {
   return {
     question: questionViewOf(result.questionId),
