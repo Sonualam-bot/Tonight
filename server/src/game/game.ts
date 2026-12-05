@@ -85,6 +85,16 @@ export function applyEvent(game: Game, event: GameEvent): GameResult {
 }
 
 /**
+ * Whether the game is still being played (lobby, answering or revealed), as opposed to over.
+ *
+ * @param game - Any game.
+ * @returns `true` until the game is finished or cancelled.
+ */
+export function isGameActive(game: Game): boolean {
+  return game.phase !== "finished" && game.phase !== "cancelled";
+}
+
+/**
  * Counts the rounds where both players picked the same option.
  *
  * @param results - The revealed rounds.

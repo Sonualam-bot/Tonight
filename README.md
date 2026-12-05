@@ -145,5 +145,9 @@ The server owns the game state instead of each browser, for four reasons:
 - [ ] Results screen
 - [ ] Deploy and live demo link
 - [ ] AI-generated questions from both partners' preferences, with a fixed question bank as fallback
+  - Interests picked from a fixed list of chips, never free text
+  - Questions generated per interest, not per couple, and stored on the server, so nothing personal is sent to the AI
+  - No question repeats for a pair (picked from questions not in the pair's game history)
+  - Code seam: replace the fixed bank with a `QuestionSource` interface, like `PairStore`
 - [ ] Daily unlock and "come back tomorrow"
 - [ ] Mobile client (React Native or Flutter)
