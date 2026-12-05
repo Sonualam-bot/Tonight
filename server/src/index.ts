@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { handleConnection } from "./connection.ts";
 import { createRequestHandler } from "./http/request-handler.ts";
 import { createInMemoryGameStore } from "./game/in-memory-game-store.ts";
+import { createHeartbeat, HEARTBEAT_INTERVAL_MS } from "./heartbeat.ts";
 import { createInMemoryPairStore } from "./in-memory-pair-store.ts";
 import { pushPairStateToBoth } from "./notify-pair.ts";
 import { createPresence } from "./presence.ts";
@@ -19,6 +20,7 @@ const MAX_MESSAGE_BYTES = 4096;
 const store = createInMemoryPairStore();
 const gameStore = createInMemoryGameStore();
 const presence = createPresence<WebSocket>();
+const heartbeat = createHeartbeat<WebSocket>();
 
 /**
  * After B joins over HTTP, pushes the new pair state to both partners,
@@ -39,7 +41,16 @@ const socketServer = new WebSocketServer({
 
 // Same store as the HTTP endpoints: a token issued over HTTP is known to the WebSocket.
 // One presence for all connections, so each one can see who else is online.
-socketServer.on("connection", (socket) => handleConnection(socket, { store, gameStore, presence }));
+socketServer.on("connection", (socket) => {
+  heartbeat.track(socket);
+  socket.on("pong", () => heartbeat.heard(socket));
+  socket.on("close", () => heartbeat.forget(socket));
+  handleConnection(socket, { store, gameStore, presence });
+});
+
+// Finds sockets that went quiet without closing (a phone that lost signal) and drops them.
+const heartbeatTimer = setInterval(() => heartbeat.sweep(), HEARTBEAT_INTERVAL_MS);
+socketServer.on("close", () => clearInterval(heartbeatTimer));
 
 httpServer.on("listening", () => {
   console.log(`Server listening on http://localhost:${PORT}`);

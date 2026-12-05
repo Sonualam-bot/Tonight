@@ -61,6 +61,12 @@ function pairedWorld() {
   return { world, tokenA: invite.playerToken, tokenB: join.playerToken };
 }
 
+describe("handleMessage: ping", () => {
+  it("answers pong, even before hello, so any socket can check it is alive", () => {
+    expect(repliesOf(sendAs(newWorld(), null, { type: "ping" }))).toEqual([{ type: "pong" }]);
+  });
+});
+
 describe("handleMessage: hello", () => {
   it("reports a pair that is waiting for a partner", () => {
     const world = newWorld();

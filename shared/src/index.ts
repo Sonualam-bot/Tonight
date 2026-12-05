@@ -17,6 +17,13 @@ export type ClientMessage =
       type: "submit_answer";
       /** The chosen option, 0-3. The server checks the range. */
       option: number;
+    }
+  | {
+      /**
+       * "Are you still there?" Sent after a quiet spell; the server replies `pong`.
+       * Browsers cannot send WebSocket protocol pings, so this is a normal message.
+       */
+      type: "ping";
     };
 
 /** Why the game refused an action. Most are harmless retries or taps that arrived late. */
@@ -33,6 +40,7 @@ export type PairInvite = { code: string; expiresAt: string };
  * These are facts: the server's view of the truth.
  */
 export type ServerMessage =
+  | { /** The reply to `ping`: the connection is alive. */ type: "pong" }
   | {
       type: "pair_state";
       status: PairStatus;
@@ -91,6 +99,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 
   if (message.type === "leave") return { type: "leave" };
   if (message.type === "start_game") return { type: "start_game" };
+  if (message.type === "ping") return { type: "ping" };
 
   if (message.type === "submit_answer" && typeof message.option === "number") {
     return { type: "submit_answer", option: message.option };
