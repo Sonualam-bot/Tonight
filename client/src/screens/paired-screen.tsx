@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { LeavePair } from "../components/leave-pair.tsx";
+import { ServerButton } from "../components/server-button.tsx";
 
 /** What the paired screen needs from its parent. */
 type PairedScreenProps = {
@@ -29,9 +30,9 @@ export function PairedScreen({ partnerOnline, onStart, onLeave }: PairedScreenPr
         <p className={partnerOnline ? "status status--on" : "status"} role="status">
           {partnerOnline ? "Your partner is here" : "Your partner is away"}
         </p>
-        <button className="button--primary" onClick={() => setFailed(!onStart())}>
+        <ServerButton className="button--primary" onClick={() => setFailed(!onStart())}>
           Start
-        </button>
+        </ServerButton>
         {failed && <p className="alert">Couldn't reach the server. Please try again.</p>}
       </section>
       <LeavePair

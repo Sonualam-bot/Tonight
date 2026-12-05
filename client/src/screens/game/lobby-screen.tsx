@@ -1,4 +1,5 @@
 import type { GameView } from "@tonight/shared";
+import { ServerButton } from "../../components/server-button.tsx";
 
 /** What the lobby needs from its parent. */
 type LobbyScreenProps = {
@@ -28,9 +29,9 @@ export function LobbyScreen({ game, partnerOnline, onStart }: LobbyScreenProps) 
           <>
             <h1>Your partner is ready</h1>
             <p className="muted">Tap Start to begin.</p>
-            <button className="button--primary" onClick={onStart}>
+            <ServerButton className="button--primary" onClick={onStart}>
               Start
-            </button>
+            </ServerButton>
           </>
         )}
       </section>

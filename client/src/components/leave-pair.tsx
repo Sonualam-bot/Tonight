@@ -1,4 +1,5 @@
 import { useId, useRef, useState, type MouseEvent } from "react";
+import { ServerButton } from "./server-button.tsx";
 
 /** What the leave control needs from its parent. */
 type LeavePairProps = {
@@ -76,9 +77,9 @@ export function LeavePair({ label, confirmQuestion, onLeave }: LeavePairProps) {
             </p>
           ) : (
             <div className="row">
-              <button className="button--primary" onClick={handleConfirm}>
+              <ServerButton className="button--primary" onClick={handleConfirm}>
                 Yes, leave
-              </button>
+              </ServerButton>
               <button autoFocus onClick={close}>
                 Stay
               </button>

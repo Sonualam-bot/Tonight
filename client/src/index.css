@@ -292,6 +292,53 @@ form {
   font-weight: 600;
 }
 
+/* Floats over the top of the screen while reconnecting; the screen below stays as it was. */
+.banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  margin: 0;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--plum);
+  font-weight: 700;
+  animation: banner-in 180ms ease-out;
+}
+
+/* A square that pulses: something is happening. Square, like everything else. */
+.banner__dot {
+  width: 10px;
+  height: 10px;
+  background: var(--rose);
+  animation: pulse 1s ease-in-out infinite;
+}
+
+@keyframes banner-in {
+  from {
+    transform: translate(-50%, -8px);
+    opacity: 0;
+  }
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
 .divider {
   display: flex;
   align-items: center;
@@ -458,7 +505,9 @@ form {
   }
 
   .answer-box--shown,
-  .modal[open] {
+  .modal[open],
+  .banner,
+  .banner__dot {
     animation: none;
   }
 }

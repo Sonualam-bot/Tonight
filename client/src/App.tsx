@@ -1,5 +1,6 @@
 import type { GameView } from "@tonight/shared";
 import { useHeldResults } from "./hooks/use-held-results.ts";
+import { OnlineContext } from "./hooks/use-is-online.ts";
 import { useSession, type SessionHandle } from "./hooks/use-session.ts";
 import { EndedScreen } from "./screens/ended-screen.tsx";
 import { LobbyScreen } from "./screens/game/lobby-screen.tsx";
@@ -9,9 +10,30 @@ import { PairedScreen } from "./screens/paired-screen.tsx";
 import { StartScreen } from "./screens/start-screen.tsx";
 import { WaitingScreen } from "./screens/waiting-screen.tsx";
 
-/** Root screen. Picks what to show from the session alone. */
+/** Root: the screen for the session, plus a banner while the connection is being restored. */
 export default function App() {
   const handle = useSession();
+  const reconnecting = handle.session.kind === "connected" && handle.session.reconnecting;
+
+  // The banner sits beside the screen, never instead of it: the screen keeps its place in
+  // the tree, so its local state (a picked option, the reveal step) survives the drop.
+  return (
+    <>
+      {reconnecting && (
+        <p className="banner" role="status">
+          <span className="banner__dot" aria-hidden="true" />
+          Reconnecting...
+        </p>
+      )}
+      <OnlineContext value={!reconnecting}>
+        <SessionScreen handle={handle} />
+      </OnlineContext>
+    </>
+  );
+}
+
+/** Picks what to show from the session alone. */
+function SessionScreen({ handle }: { handle: SessionHandle }) {
   const { session, startSession, leave, forgetPair } = handle;
 
   if (session.kind === "connecting") return <ConnectingScreen />;

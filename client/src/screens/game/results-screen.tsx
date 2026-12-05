@@ -4,6 +4,7 @@ import type { FinishedGame } from "../../hooks/use-held-results.ts";
 import { LeavePair } from "../../components/leave-pair.tsx";
 import { optionLetter } from "../../components/option-letter.ts";
 import { RoundProgress } from "../../components/round-progress.tsx";
+import { ServerButton } from "../../components/server-button.tsx";
 import { headlineFor } from "./headline.ts";
 
 /** What the results screen needs from its parent. */
@@ -193,9 +194,9 @@ function Summary({ game, partnerWaiting, onPlayAgain, onLeave }: SummaryProps) {
           Your partner is ready for another game
         </p>
       )}
-      <button className="button--primary" onClick={() => setFailed(!onPlayAgain())}>
+      <ServerButton className="button--primary" onClick={() => setFailed(!onPlayAgain())}>
         Play again
-      </button>
+      </ServerButton>
       {failed && <p className="alert">Couldn't reach the server. Please try again.</p>}
       <LeavePair
         label="Leave pair"
