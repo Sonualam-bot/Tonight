@@ -129,6 +129,7 @@ The server owns the game state instead of each browser, for four reasons:
 | Daily unlock time | Comes after people can actually play a game. |
 | Take a break (pause a pair) | Leave already covers the dead-end case. Pausing is comfort, not core. |
 | Restore history after re-pairing | Needs both partners' consent flow. Comes after Leave works. |
+| Answer timer | A locked phone or a dropped connection would expire a round through no fault of the player. Needs server-side deadlines that work with reconnect. |
 
 ---
 
