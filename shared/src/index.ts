@@ -11,7 +11,17 @@ export type ClientMessage =
   | {
       /** End the pair. Carries no token: the server knows who sent it from the earlier hello. */
       type: "leave";
-    };
+    }
+  | { /** Tap Start: begins a game, or joins the partner's lobby. */ type: "start_game" }
+  | {
+      type: "submit_answer";
+      /** The chosen option, 0-3. The server checks the range. */
+      option: number;
+    }
+  | { /** Ready for the next round after the reveal. */ type: "next_round" };
+
+/** Why the game refused an action. Most are harmless retries or taps that arrived late. */
+export type GameRefusal = "wrong_phase" | "already_answered" | "invalid_option" | "game_over";
 
 /** Lifecycle of a pair, from invite to ending. */
 export type PairStatus = "waiting_for_partner" | "paired" | "ended";
@@ -37,7 +47,19 @@ export type ServerMessage =
        * `invalid_message`: not valid JSON, or not a known message.
        * `not_identified`: a message that needs a player arrived before a successful hello.
        */
-      reason: "invalid_message" | "not_identified";
+      reason:
+        | "invalid_message"
+        | "not_identified"
+        /** A game action from a pair that is not (or no longer) paired. */
+        | "not_paired"
+        /** An answer or Next with no game being played. */
+        | "no_active_game"
+        | GameRefusal;
+    }
+  | {
+      /** The pair's current game from this player's side, or null if there is none. */
+      type: "game_state";
+      game: GameView | null;
     }
   | {
       /** The token is not known: wiped by a restart, or never valid. The client should forget it. */
@@ -69,6 +91,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
 
   if (message.type === "leave") return { type: "leave" };
+  if (message.type === "start_game") return { type: "start_game" };
+  if (message.type === "next_round") return { type: "next_round" };
+
+  if (message.type === "submit_answer" && typeof message.option === "number") {
+    return { type: "submit_answer", option: message.option };
+  }
 
   return null;
 }

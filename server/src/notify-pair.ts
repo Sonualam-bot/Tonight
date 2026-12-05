@@ -1,3 +1,5 @@
+import { gameStateFor } from "./game/game-state.ts";
+import type { GameRecord } from "./game/game-store.ts";
 import type { Pair } from "./pair.ts";
 import { pairStateFor, partnerTokenOf } from "./pair-state.ts";
 import type { Presence } from "./presence.ts";
@@ -47,4 +49,24 @@ export function pushPairStateToPartner(
 export function pushPairStateToBoth(pair: Pair, presence: Presence<MessageSink>): void {
   pushPairStateTo(pair, pair.playerAToken, presence);
   if (pair.playerBToken !== null) pushPairStateTo(pair, pair.playerBToken, presence);
+}
+
+/**
+ * Pushes the game to both players, each with their own view (never the partner's
+ * unrevealed answer).
+ *
+ * @param pair - The pair playing the game.
+ * @param record - The game, as stored now.
+ * @param presence - Who is online right now.
+ */
+export function pushGameStateToBoth(
+  pair: Pair,
+  record: GameRecord,
+  presence: Presence<MessageSink>,
+): void {
+  for (const token of [pair.playerAToken, pair.playerBToken]) {
+    if (token === null) continue;
+    const message = gameStateFor(pair, record, token);
+    for (const socket of presence.socketsOf(token)) sendMessage(socket, message);
+  }
 }

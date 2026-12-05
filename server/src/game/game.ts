@@ -1,3 +1,5 @@
+import type { GameRefusal } from "@tonight/shared";
+
 /**
  * The "Guess my answer" game as a state machine: pure functions, no sockets, no clock.
  * Every change goes through `applyEvent`, so there is exactly one place that decides
@@ -45,9 +47,6 @@ export type GameEvent =
   | { type: "answer"; slot: Slot; option: number }
   | { type: "next"; slot: Slot }
   | { type: "cancel" };
-
-/** Why an event was refused. */
-export type GameRefusal = "wrong_phase" | "already_answered" | "invalid_option" | "game_over";
 
 /** The new game, or why the event was refused. The game passed in is never changed. */
 export type GameResult = { ok: true; game: Game } | { ok: false; reason: GameRefusal };

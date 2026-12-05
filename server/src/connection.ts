@@ -1,23 +1,37 @@
+import { randomUUID } from "node:crypto";
 import type { WebSocket } from "ws";
 import { parseClientMessage } from "@tonight/shared";
+import type { GameStore } from "./game/game-store.ts";
+import { GAME_ROUNDS } from "./game/play.ts";
+import { pickQuestionIds } from "./game/questions.ts";
 import { handleMessage } from "./handle-message.ts";
-import { pushPairStateToBoth, pushPairStateToPartner } from "./notify-pair.ts";
+import {
+  pushGameStateToBoth,
+  pushPairStateToBoth,
+  pushPairStateToPartner,
+} from "./notify-pair.ts";
 import type { PairStore } from "./pair-store.ts";
 import type { Presence } from "./presence.ts";
 import { sendMessage } from "./send.ts";
+
+/** The server state every connection shares, created once in `index.ts`. */
+export type ConnectionDeps = {
+  /** Where pairs are kept, shared with the HTTP endpoints. */
+  store: PairStore;
+  /** Where games are kept. */
+  gameStore: GameStore;
+  /** Which sockets are open for each player. */
+  presence: Presence<WebSocket>;
+};
 
 /**
  * Wires up the events for one client connection.
  *
  * @param socket - The newly connected client.
- * @param store - Where pairs are kept, shared with the HTTP endpoints.
- * @param presence - Which sockets are open for each player, shared by all connections.
+ * @param deps - The shared server state.
  */
-export function handleConnection(
-  socket: WebSocket,
-  store: PairStore,
-  presence: Presence<WebSocket>,
-): void {
+export function handleConnection(socket: WebSocket, deps: ConnectionDeps): void {
+  const { store, gameStore, presence } = deps;
   console.log("client connected");
 
   // The token this socket said hello with; null until then. One per connection (a closure).
@@ -34,16 +48,19 @@ export function handleConnection(
     const outcome = handleMessage(message, {
       senderToken: playerToken,
       store,
+      gameStore,
       presence,
       now: new Date(),
+      newId: randomUUID,
+      pickQuestionIds: () => pickQuestionIds(GAME_ROUNDS),
     });
 
     switch (outcome.kind) {
       case "reply": {
-        sendMessage(socket, outcome.message);
+        for (const reply of outcome.messages) sendMessage(socket, reply);
 
         // Only a known player is registered: an unknown token has no partner to tell.
-        if (message.type === "hello" && outcome.message.type === "pair_state") {
+        if (message.type === "hello" && outcome.messages[0]?.type === "pair_state") {
           identifyAs(message.playerToken);
           tellPartner(message.playerToken);
         }
@@ -53,6 +70,13 @@ export function handleConnection(
       case "pair_changed":
         // Both partners see the change, the sender included, on every open socket.
         pushPairStateToBoth(outcome.pair, presence);
+        if (outcome.cancelledGame !== undefined) {
+          pushGameStateToBoth(outcome.pair, outcome.cancelledGame, presence);
+        }
+        return;
+
+      case "game_changed":
+        pushGameStateToBoth(outcome.pair, outcome.record, presence);
         return;
     }
   });
