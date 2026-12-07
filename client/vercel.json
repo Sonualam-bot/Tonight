@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/pairs", "destination": "https://tonight-server.onrender.com/pairs" },
-    { "source": "/pairs/join", "destination": "https://tonight-server.onrender.com/pairs/join" },
-    { "source": "/health", "destination": "https://tonight-server.onrender.com/health" }
+    { "source": "/pairs", "destination": "https://tonight-server-32wb.onrender.com/pairs" },
+    { "source": "/pairs/join", "destination": "https://tonight-server-32wb.onrender.com/pairs/join" },
+    { "source": "/health", "destination": "https://tonight-server-32wb.onrender.com/health" }
   ]
 }
