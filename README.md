@@ -145,7 +145,8 @@ The server owns the game state instead of each browser, for four reasons:
 - [x] Reveal at the end, with no early leaks (per-player views; tested on the wire)
 - [x] Reconnect and resume mid-game (backoff with jitter, heartbeats on both sides, actions wait for the connection)
 - [x] Results screen (tap-to-flip reveal, then the score)
-- [x] SQLite storage, so pairs and games survive a server restart (built-in `node:sqlite`, contract-tested against the in-memory stores)
+- [x] SQLite storage, so pairs and games survive a server restart (contract-tested against the in-memory stores)
+- [x] Async storage on `@libsql/client`: a local file in dev, Turso when hosted; a serial queue keeps one message at a time
 - [ ] Deploy and live demo link
 - [ ] AI-generated questions from both partners' preferences, with a fixed question bank as fallback
   - Interests picked from a fixed list of chips, never free text

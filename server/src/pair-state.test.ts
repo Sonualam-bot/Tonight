@@ -8,38 +8,38 @@ import { createPresence } from "./presence.ts";
 const NOW = new Date("2026-11-30T21:00:00Z");
 
 /** Creates a pair and joins it, returning the stored pair and both tokens. */
-function setUpPairedPair() {
+async function setUpPairedPair() {
   const store = createInMemoryPairStore();
-  const invite = createInvite(store, NOW);
-  const join = joinWithCode(store, invite.inviteCode, null, NOW);
+  const invite = await createInvite(store, NOW);
+  const join = await joinWithCode(store, invite.inviteCode, null, NOW);
   if (!join.ok) throw new Error("setup failed: join was refused");
 
-  const pair = store.findPairByPlayerToken(invite.playerToken)!;
+  const pair = (await store.findPairByPlayerToken(invite.playerToken))!;
   return { pair, tokenA: invite.playerToken, tokenB: join.playerToken };
 }
 
 describe("partnerTokenOf", () => {
-  it("gives each player the other's token", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("gives each player the other's token", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
 
     expect(partnerTokenOf(pair, tokenA)).toBe(tokenB);
     expect(partnerTokenOf(pair, tokenB)).toBe(tokenA);
   });
 
-  it("gives null while nobody has joined", () => {
+  it("gives null while nobody has joined", async () => {
     const store = createInMemoryPairStore();
-    const invite = createInvite(store, NOW);
-    const pair = store.findPairByPlayerToken(invite.playerToken)!;
+    const invite = await createInvite(store, NOW);
+    const pair = (await store.findPairByPlayerToken(invite.playerToken))!;
 
     expect(partnerTokenOf(pair, invite.playerToken)).toBeNull();
   });
 });
 
 describe("pairStateFor", () => {
-  it("says the partner is offline while waiting, even if the player is online", () => {
+  it("says the partner is offline while waiting, even if the player is online", async () => {
     const store = createInMemoryPairStore();
-    const invite = createInvite(store, NOW);
-    const pair = store.findPairByPlayerToken(invite.playerToken)!;
+    const invite = await createInvite(store, NOW);
+    const pair = (await store.findPairByPlayerToken(invite.playerToken))!;
     const presence = createPresence<object>();
     presence.add(invite.playerToken, {});
 
@@ -48,16 +48,16 @@ describe("pairStateFor", () => {
     expect(message.partnerOnline).toBe(false);
   });
 
-  it("says the partner is online when the other player has a socket", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("says the partner is online when the other player has a socket", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<object>();
     presence.add(tokenB, {});
 
     expect(pairStateFor(pair, tokenA, presence).partnerOnline).toBe(true);
   });
 
-  it("does not count the player's own socket as the partner being online", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("does not count the player's own socket as the partner being online", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<object>();
     presence.add(tokenA, {});
 

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { PairStore } from "../pair-store.ts";
+import type { SerialQueue } from "../serial-queue.ts";
 import { handleCreatePair, handleJoinPair } from "./pair-routes.ts";
 import { readJsonBody } from "./read-json-body.ts";
 import { sendJson } from "./send-json.ts";
@@ -8,24 +9,28 @@ import { sendJson } from "./send-json.ts";
  * Creates the function that answers every HTTP request.
  *
  * @param store - Where pairs are kept, shared with the rest of the server.
+ * @param queue - The server's one queue: store work waits its turn behind WebSocket messages,
+ *   so two joins with the same code cannot both succeed.
  * @param onPlayerJoined - Called with B's new token after a successful join, so the
  *   pair can be told. The HTTP layer does not know about sockets; whoever creates it does.
  * @returns A request listener for `http.createServer`.
  */
 export function createRequestHandler(
   store: PairStore,
+  queue: SerialQueue,
   onPlayerJoined: (playerToken: string) => void,
 ) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     try {
       if (request.method === "POST" && request.url === "/pairs") {
-        const reply = handleCreatePair(store, new Date());
+        const reply = await queue.run(() => handleCreatePair(store, new Date()));
         return sendJson(response, reply.status, reply.body);
       }
 
       if (request.method === "POST" && request.url === "/pairs/join") {
+        // Read the body first, outside the queue: a slow upload must not hold up everyone else.
         const body = await readJsonBody(request);
-        const reply = handleJoinPair(store, body, new Date());
+        const reply = await queue.run(() => handleJoinPair(store, body, new Date()));
         sendJson(response, reply.status, reply.body);
         if (reply.body.ok) onPlayerJoined(reply.body.playerToken);
         return;

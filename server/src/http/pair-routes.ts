@@ -33,11 +33,11 @@ const STATUS_BY_REFUSAL: Record<JoinRefusal, number> = {
  * @param now - The current time.
  * @returns 201 Created with A's token and the invite code.
  */
-export function handleCreatePair(
+export async function handleCreatePair(
   store: PairStore,
   now: Date,
-): HttpReply<CreatePairResponse> {
-  const invite = createInvite(store, now);
+): Promise<HttpReply<CreatePairResponse>> {
+  const invite = await createInvite(store, now);
   return {
     status: 201,
     body: { ...invite, inviteCodeExpiresAt: invite.inviteCodeExpiresAt.toISOString() },
@@ -52,17 +52,17 @@ export function handleCreatePair(
  * @param now - The current time.
  * @returns 200 with B's token, or a 4xx status with the refusal reason.
  */
-export function handleJoinPair(
+export async function handleJoinPair(
   store: PairStore,
   body: unknown,
   now: Date,
-): HttpReply<JoinPairResponse> {
+): Promise<HttpReply<JoinPairResponse>> {
   const request = parseJoinPairRequest(body);
   if (request === null) {
     return { status: 400, body: { ok: false, reason: "invalid_request" } };
   }
 
-  const result = joinWithCode(store, request.code, request.existingToken, now);
+  const result = await joinWithCode(store, request.code, request.existingToken, now);
   if (!result.ok) return { status: STATUS_BY_REFUSAL[result.reason], body: result };
 
   return { status: 200, body: result };

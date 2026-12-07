@@ -53,10 +53,13 @@ export type ServerMessage =
       /**
        * `invalid_message`: not valid JSON, or not a known message.
        * `not_identified`: a message that needs a player arrived before a successful hello.
+       * `server_error`: the server could not handle it (e.g. the database was unreachable).
+       *   It may not have been applied; the next pushed state shows what is true.
        */
       reason:
         | "invalid_message"
         | "not_identified"
+        | "server_error"
         /** A game action from a pair that is not (or no longer) paired. */
         | "not_paired"
         /** An answer or Next with no game being played. */

@@ -43,13 +43,17 @@ export type MessageContext = {
 
 /**
  * Decides what happens for a valid client message.
- * Pure logic: no sockets, so it can be tested with plain function calls.
+ * No sockets, so it can be tested with plain function calls. Async because it reads and saves
+ * through the stores; the caller runs it through the serial queue, one message at a time.
  *
  * @param message - A message that already passed validation.
  * @param context - The sender and the server's state.
  * @returns What the connection should do next.
  */
-export function handleMessage(message: ClientMessage, context: MessageContext): MessageOutcome {
+export async function handleMessage(
+  message: ClientMessage,
+  context: MessageContext,
+): Promise<MessageOutcome> {
   switch (message.type) {
     case "hello":
       return handleHello(message.playerToken, context);
@@ -65,28 +69,28 @@ export function handleMessage(message: ClientMessage, context: MessageContext): 
 }
 
 /** Replies with the pair, and the game while paired, so a reconnecting player resumes. */
-function handleHello(token: string, context: MessageContext): MessageOutcome {
-  const pair = context.store.findPairByPlayerToken(token);
+async function handleHello(token: string, context: MessageContext): Promise<MessageOutcome> {
+  const pair = await context.store.findPairByPlayerToken(token);
   if (pair === undefined) return reply({ type: "unknown_player" });
 
-  const game = pair.status === "paired" ? latestGame(context.gameStore, pair.id) : undefined;
+  const game = pair.status === "paired" ? await latestGame(context.gameStore, pair.id) : undefined;
   return reply(pairStateFor(pair, token, context.presence), gameStateFor(pair, game, token));
 }
 
 /** Ends the sender's pair and cancels any game, so nothing half-answered is ever revealed. */
-function handleLeave(context: MessageContext): MessageOutcome {
+async function handleLeave(context: MessageContext): Promise<MessageOutcome> {
   // The socket has not said who it is, so there is nobody to remove from a pair.
   if (context.senderToken === null) return reply({ type: "error", reason: "not_identified" });
 
-  const result = leavePair(context.store, context.senderToken, context.now);
+  const result = await leavePair(context.store, context.senderToken, context.now);
   if (!result.ok) return reply({ type: "unknown_player" });
 
-  const cancelledGame = cancelActiveGame(context.gameStore, result.pair.id);
+  const cancelledGame = await cancelActiveGame(context.gameStore, result.pair.id);
   return { kind: "pair_changed", pair: result.pair, cancelledGame };
 }
 
 /** Applies a game action for the sender. */
-function handlePlay(action: PlayerAction, context: MessageContext): MessageOutcome {
+async function handlePlay(action: PlayerAction, context: MessageContext): Promise<MessageOutcome> {
   if (context.senderToken === null) return reply({ type: "error", reason: "not_identified" });
 
   const deps: PlayDeps = {
@@ -96,7 +100,7 @@ function handlePlay(action: PlayerAction, context: MessageContext): MessageOutco
     newId: context.newId,
     pickQuestionIds: context.pickQuestionIds,
   };
-  const result = playerAction(deps, context.senderToken, action);
+  const result = await playerAction(deps, context.senderToken, action);
 
   if (result.ok) return { kind: "game_changed", pair: result.pair, record: result.record };
   if (result.reason === "unknown_player") return reply({ type: "unknown_player" });

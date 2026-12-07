@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { openDatabase } from "./database.ts";
+import { databaseConfigFrom, openDatabase } from "./database.ts";
 import { newGame } from "./game/game.ts";
 import { createSqliteGameStore } from "./game/sqlite-game-store.ts";
 import type { Pair } from "./pair.ts";
@@ -28,32 +28,60 @@ describe("openDatabase", () => {
     if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
   });
 
-  it("keeps pairs and games after the database is closed and opened again, like a restart", () => {
+  it("keeps pairs and games after the database is closed and opened again, like a restart", async () => {
     folder = mkdtempSync(join(tmpdir(), "tonight-"));
-    const path = join(folder, "tonight.db");
+    const url = `file:${join(folder, "tonight.db")}`;
 
-    const before = openDatabase(path);
-    createSqlitePairStore(before).savePair(PAIR);
-    createSqliteGameStore(before).saveGame({ id: "game-1", pairId: "pair-1", createdAt: NOW, game: newGame(["q1"]) });
+    const before = await openDatabase({ url });
+    await createSqlitePairStore(before).savePair(PAIR);
+    await createSqliteGameStore(before).saveGame({
+      id: "game-1",
+      pairId: "pair-1",
+      createdAt: NOW,
+      game: newGame(["q1"]),
+    });
     before.close();
 
-    const after = openDatabase(path);
+    const after = await openDatabase({ url });
 
-    expect(createSqlitePairStore(after).findPairByPlayerToken("token-b")).toEqual(PAIR);
-    expect(createSqliteGameStore(after).findActiveGame("pair-1")?.id).toBe("game-1");
+    expect(await createSqlitePairStore(after).findPairByPlayerToken("token-b")).toEqual(PAIR);
+    expect((await createSqliteGameStore(after).findActiveGame("pair-1"))?.id).toBe("game-1");
     after.close();
   });
 
-  it("refuses a game for a pair that does not exist", () => {
-    const database = openDatabase(":memory:");
+  it("refuses a game for a pair that does not exist", async () => {
+    const database = await openDatabase({ url: ":memory:" });
 
-    expect(() =>
+    await expect(
       createSqliteGameStore(database).saveGame({
         id: "game-1",
         pairId: "no-such-pair",
         createdAt: NOW,
         game: newGame(["q1"]),
       }),
-    ).toThrow();
+    ).rejects.toThrow();
+  });
+});
+
+describe("databaseConfigFrom", () => {
+  it("uses the local file when no database is set, so dev needs no setup", () => {
+    expect(databaseConfigFrom({}, "/repo/server/data/tonight.db")).toEqual({
+      url: "file:/repo/server/data/tonight.db",
+    });
+  });
+
+  it("uses the hosted database and its token when both are set", () => {
+    const env = { DATABASE_URL: "libsql://tonight.turso.io", DATABASE_AUTH_TOKEN: "secret" };
+
+    expect(databaseConfigFrom(env, "/unused.db")).toEqual({
+      url: "libsql://tonight.turso.io",
+      authToken: "secret",
+    });
+  });
+
+  it("refuses a hosted database without a token, instead of failing on the first query", () => {
+    expect(() => databaseConfigFrom({ DATABASE_URL: "libsql://tonight.turso.io" }, "/unused.db")).toThrow(
+      "DATABASE_AUTH_TOKEN",
+    );
   });
 });

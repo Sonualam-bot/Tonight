@@ -14,11 +14,12 @@ How data moves through Tonight, with every file involved. This file is updated a
 
 | File | Job |
 |---|---|
-| `server/src/index.ts` | Startup. Opens the database, creates the stores, presence, the heartbeat, the HTTP server and the WebSocket server, and wires them together. The only file that knows which storage is used, and the only one that knows both HTTP and sockets, so it supplies `tellPairAboutJoin` to the HTTP layer. Closes the database on SIGINT and SIGTERM. |
-| `server/src/database.ts` | `openDatabase(path)`: opens the SQLite file (or `:memory:` in tests), turns on foreign keys and WAL, and creates the tables if they are missing. |
-| `server/src/sqlite-pair-store.ts` | The `PairStore` used by the running server. Prepared statements, an upsert, and dates stored as ISO text. |
+| `server/src/index.ts` | Startup. Reads the database settings, waits for the database (top-level `await`), creates the stores, presence, the heartbeat, the serial queue, the HTTP server and the WebSocket server, and wires them together. The only file that knows which storage is used, and the only one that knows both HTTP and sockets, so it supplies `tellPairAboutJoin` to the HTTP layer. Closes the database on SIGINT and SIGTERM. |
+| `server/src/database.ts` | `databaseConfigFrom(env)`: no `DATABASE_URL` means the local file `server/data/tonight.db`; on the host, `DATABASE_URL` and `DATABASE_AUTH_TOKEN` point at Turso. `openDatabase(config)`: connects with `@libsql/client`, turns on foreign keys (and WAL for a local file), and creates the tables if they are missing. |
+| `server/src/serial-queue.ts` | Runs async tasks one at a time, in order. Every message and HTTP request that touches the stores goes through one queue, so no two read-change-save steps interleave (no lost updates), and one socket's messages run in the order they arrived. |
+| `server/src/sqlite-pair-store.ts` | The `PairStore` used by the running server (a local SQLite file, or Turso). An upsert, `?` placeholders, and dates stored as ISO text. |
 | `server/src/heartbeat.ts` | Every 30 s, terminates sockets that did not answer the last protocol ping, and pings the rest. Catches phones that vanished without closing. |
-| `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, catches unexpected errors as 500. Calls `onPlayerJoined` after a successful join, without knowing about sockets. |
+| `server/src/http/request-handler.ts` | Routing. Looks at method and URL, picks a route, runs its store work through the serial queue (after reading the body, so a slow upload holds up nobody), catches unexpected errors as 500. Calls `onPlayerJoined` after a successful join, without knowing about sockets. |
 | `server/src/http/read-json-body.ts` | Reads a request body (max 4 KB) and parses it as JSON. Returns `undefined` if it cannot. |
 | `server/src/http/pair-routes.ts` | Translates between HTTP and pairing: validates the body, calls pairing, maps results to status codes. |
 | `server/src/http/send-json.ts` | Writes a status code and a JSON body to the response. |
@@ -27,8 +28,8 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `server/src/pair.ts` | The `Pair` record. Server only, because it holds tokens. |
 | `server/src/pair-store.ts` | The `PairStore` interface: save and find pairs. |
 | `server/src/in-memory-pair-store.ts` | A `PairStore` backed by a `Map`. Used by tests: fast, and fresh for every test. Passes the same contract tests as SQLite (`pair-store.test.ts`). |
-| `server/src/connection.ts` | One WebSocket client: parses each message and replies. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. Carries out each `MessageOutcome`, and injects the real id maker and question picker. |
-| `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply`, `pair_changed` or `game_changed`). Pure logic, no sockets; `connection.ts` carries it out. |
+| `server/src/connection.ts` | One WebSocket client: runs each message through the serial queue, parses it and replies. A message that fails (database unreachable, a bug) gets `error: server_error` instead of crashing the server. Remembers its player's token (a closure), registers it in presence on `hello`, removes it on close, and tells the partner both times. Carries out each `MessageOutcome`, and injects the real id maker and question picker. |
+| `server/src/handle-message.ts` | Decides what happens for a valid client message and returns it as data (`reply`, `pair_changed` or `game_changed`). No sockets; async because it reads and saves through the stores. `connection.ts` carries it out. |
 | `server/src/presence.ts` | Which sockets are open for each player: a `Map` from token to a `Set` of sockets. Empty Sets are deleted, so "online" means "has a key". |
 | `server/src/pair-state.ts` | `pairStateFor`: builds the `pair_state` for one side (`partnerOnline` is about the other player). The only place that builds it. |
 | `server/src/notify-pair.ts` | Pushes `pair_state` to one player, to the partner, or to both, on all their open sockets. |
@@ -359,7 +360,7 @@ Storing an answer is not the same as showing it: `results` fills up during the g
 - **Cancel:** leaving cancels the active game (Flow 5). The cancelled game is kept as history, but shows nothing.
 - **The reveal is client-only.** The `finished` view already has every answer, so flipping rounds is local state in `results-screen.tsx`, and each phone flips at its own pace.
 - **Play again** sends `start_game`, which creates a new game in the lobby and pushes it to both. `use-held-results.ts` keeps the finished game on the partner's screen until they tap Play again themselves, with a note that the other is ready.
-- One game at a time: `findActiveGame` then create happens in one synchronous step, and Node runs each message handler to completion, so two Starts cannot create two games. The store also refuses a second active game, as a backstop.
+- One game at a time: the stores are async, so between `findActiveGame` and `saveGame` Node could start another message. Two Starts at once would both find no game and both create one. Every message therefore goes through the serial queue (`serial-queue.ts`), so B's Start runs after A's and joins A's game. The store also refuses a second active game (the unique index), as a backstop.
 
 ## Which screen App shows
 
@@ -387,7 +388,7 @@ sequenceDiagram
     participant US as use-session.ts
     participant CC as client connection.ts
     participant SC as server connection.ts
-    participant DB as SQLite (database.ts)
+    participant DB as SQLite or Turso (database.ts)
 
     Note over CC,SC: the socket closes, or goes silent (heartbeat: no message for 25 s, then no answer to ping for 10 s)
     CC-->>US: onClose (a silent socket is reported the same way)
@@ -408,6 +409,8 @@ Things to notice:
 - **The screen is never swapped out.** The banner sits beside it, so local state (a picked option, the reveal step, held results) survives the drop.
 - **Nothing is queued.** Buttons that need the server wait; the reveal keeps working because it is local. A `leave` that may have been lost is resent after `hello`, which is safe because leaving is idempotent.
 - **Two heartbeats.** The server sends protocol pings, which browsers answer automatically. Browser JavaScript cannot send those, so the client sends an app-level `ping` message instead.
-- **Storage is behind interfaces.** Only `index.ts` knows SQLite is used. `pairing.ts`, `play.ts` and `handle-message.ts` did not change. Contract tests run the same suite against the in-memory and SQLite stores.
+- **Storage is behind interfaces.** Only `index.ts` knows SQLite is used. Contract tests run the same suite against the in-memory and SQLite stores.
+- **Async storage, one message at a time.** Turso answers over the network, so every store method returns a Promise, and `await` spread up through pairing, play, `handleMessage` and the HTTP routes ("async is contagious"). While one message awaits the database, Node can start another, so two read-change-save steps could interleave and the second save would overwrite the first (a lost update). The serial queue runs them one after another. That works because there is one server process; with several, the database would have to refuse conflicting saves instead.
+- **Where the data lives.** Locally a file, `server/data/tonight.db`. On the host, Turso (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`), so a sleeping or redeployed server loses nothing.
 - **One active game per pair** is enforced twice: in code, and by the partial unique index `one_active_game_per_pair` in the database.
-- The database file (`server/data/tonight.db`, or `DATABASE_PATH`) holds every token, so `server/data/` is in `.gitignore`.
+- The database holds every token, so `server/data/` is in `.gitignore`, and the Turso token is only ever an environment variable.

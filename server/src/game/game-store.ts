@@ -11,18 +11,19 @@ export type GameRecord = {
 
 /**
  * What game logic needs from storage.
- * Implemented in memory today and by SQLite later; callers never know which.
+ * Implemented in memory (for tests) and by SQLite (local file or Turso); callers never know which.
+ * Every method returns a Promise, because a database on another server answers over the network.
  */
 export type GameStore = {
   /**
    * Saves a new game, or replaces the stored version of an existing one.
-   * Throws if it would give a pair a second active game: that is a bug in the caller.
+   * Rejects if it would give a pair a second active game: that is a bug in the caller.
    */
-  saveGame(record: GameRecord): void;
+  saveGame(record: GameRecord): Promise<void>;
 
   /** @returns The pair's game that is still being played, or `undefined` if none. */
-  findActiveGame(pairId: string): GameRecord | undefined;
+  findActiveGame(pairId: string): Promise<GameRecord | undefined>;
 
   /** @returns Every game this pair has played or is playing, oldest first. */
-  findGamesByPair(pairId: string): GameRecord[];
+  findGamesByPair(pairId: string): Promise<GameRecord[]>;
 };

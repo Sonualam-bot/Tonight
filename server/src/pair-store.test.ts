@@ -23,9 +23,10 @@ function waitingPair(id: string): Pair {
 }
 
 /** Both stores, so one set of tests can check that they behave the same. */
-const IMPLEMENTATIONS: [string, () => PairStore][] = [
-  ["in memory", () => createInMemoryPairStore()],
-  ["SQLite", () => createSqlitePairStore(openDatabase(":memory:"))],
+const IMPLEMENTATIONS: [string, () => Promise<PairStore>][] = [
+  ["in memory", async () => createInMemoryPairStore()],
+  // ":memory:" is a real SQLite database that lives in RAM: fresh and private per test.
+  ["SQLite", async () => createSqlitePairStore(await openDatabase({ url: ":memory:" }))],
 ];
 
 /**
@@ -35,45 +36,45 @@ const IMPLEMENTATIONS: [string, () => PairStore][] = [
 describe.each(IMPLEMENTATIONS)("pair store (%s)", (_name, createStore) => {
   let store: PairStore;
 
-  beforeEach(() => {
-    store = createStore();
+  beforeEach(async () => {
+    store = await createStore();
   });
 
-  it("finds nothing in an empty store", () => {
-    expect(store.findPairByInviteCode("NOPE")).toBeUndefined();
-    expect(store.findPairByPlayerToken("nobody")).toBeUndefined();
+  it("finds nothing in an empty store", async () => {
+    expect(await store.findPairByInviteCode("NOPE")).toBeUndefined();
+    expect(await store.findPairByPlayerToken("nobody")).toBeUndefined();
   });
 
-  it("gives back a saved pair exactly, dates and nulls included", () => {
+  it("gives back a saved pair exactly, dates and nulls included", async () => {
     const pair = waitingPair("1");
 
-    store.savePair(pair);
+    await store.savePair(pair);
 
-    expect(store.findPairByInviteCode(pair.inviteCode)).toEqual(pair);
+    expect(await store.findPairByInviteCode(pair.inviteCode)).toEqual(pair);
   });
 
-  it("finds a pair by either player's token", () => {
+  it("finds a pair by either player's token", async () => {
     const pair = { ...waitingPair("1"), status: "paired" as const, playerBToken: "token-b-1" };
-    store.savePair(pair);
+    await store.savePair(pair);
 
-    expect(store.findPairByPlayerToken("token-a-1")).toEqual(pair);
-    expect(store.findPairByPlayerToken("token-b-1")).toEqual(pair);
+    expect(await store.findPairByPlayerToken("token-a-1")).toEqual(pair);
+    expect(await store.findPairByPlayerToken("token-b-1")).toEqual(pair);
   });
 
-  it("replaces a pair when it is saved again with the same id", () => {
-    store.savePair(waitingPair("1"));
+  it("replaces a pair when it is saved again with the same id", async () => {
+    await store.savePair(waitingPair("1"));
     const ended = { ...waitingPair("1"), status: "ended" as const, endedAt: NOW };
 
-    store.savePair(ended);
+    await store.savePair(ended);
 
-    expect(store.findPairByPlayerToken("token-a-1")).toEqual(ended);
+    expect(await store.findPairByPlayerToken("token-a-1")).toEqual(ended);
   });
 
-  it("keeps different pairs apart", () => {
-    store.savePair(waitingPair("1"));
-    store.savePair(waitingPair("2"));
+  it("keeps different pairs apart", async () => {
+    await store.savePair(waitingPair("1"));
+    await store.savePair(waitingPair("2"));
 
-    expect(store.findPairByInviteCode("CODE2")?.id).toBe("2");
-    expect(store.findPairByPlayerToken("token-a-1")?.id).toBe("1");
+    expect((await store.findPairByInviteCode("CODE2"))?.id).toBe("2");
+    expect((await store.findPairByPlayerToken("token-a-1"))?.id).toBe("1");
   });
 });

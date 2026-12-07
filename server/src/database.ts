@@ -1,7 +1,7 @@
-import { DatabaseSync } from "node:sqlite";
+import { createClient, type Client } from "@libsql/client";
 
 /**
- * The tables. `IF NOT EXISTS` makes this safe to run on every start: a new file gets the
+ * The tables. `IF NOT EXISTS` makes this safe to run on every start: a new database gets the
  * tables, an existing one is left alone. `STRICT` makes SQLite refuse a value of the wrong
  * type instead of quietly storing it. Dates are ISO 8601 text, which sorts in time order.
  */
@@ -33,18 +33,52 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS games_by_pair ON games (pair_id, created_at);
 `;
 
+/** Where the database is, and the password for it when it is hosted. */
+export type DatabaseConfig = {
+  /** `:memory:` (tests), `file:<path>` (local) or `libsql://<name>.turso.io` (hosted). */
+  url: string;
+  /** Required by Turso; a local file has none. */
+  authToken?: string;
+};
+
 /**
- * Opens (or creates) the database and makes sure the tables exist.
+ * Reads the database settings from the environment.
+ * Nothing set: a local file, so `npm run dev` works with no setup.
+ * On the host: `DATABASE_URL` and `DATABASE_AUTH_TOKEN` point at Turso.
  *
- * @param path - A file path, or ":memory:" for a private in-RAM database (used by tests).
- * @returns The open database. Synchronous on purpose: see the stores for why.
+ * @param env - The environment variables (`process.env`), passed in so tests can supply their own.
+ * @param localPath - The file to use when `DATABASE_URL` is not set.
+ * @returns Where to connect.
+ * @throws If a hosted URL comes without a token: better to stop at start-up than on the first query.
  */
-export function openDatabase(path: string): DatabaseSync {
-  const database = new DatabaseSync(path);
+export function databaseConfigFrom(
+  env: Record<string, string | undefined>,
+  localPath: string,
+): DatabaseConfig {
+  const url = env.DATABASE_URL;
+  if (url === undefined) return { url: `file:${localPath}` };
+
+  const authToken = env.DATABASE_AUTH_TOKEN;
+  if (url.startsWith("libsql://") && authToken === undefined) {
+    throw new Error("DATABASE_URL points at a hosted database, so DATABASE_AUTH_TOKEN must be set");
+  }
+  return authToken === undefined ? { url } : { url, authToken };
+}
+
+/**
+ * Connects to the database and makes sure the tables exist.
+ *
+ * @param config - Where the database is; see `databaseConfigFrom`.
+ * @returns The connected client. Every query on it returns a Promise, because a hosted
+ *   database answers over the network.
+ */
+export async function openDatabase(config: DatabaseConfig): Promise<Client> {
+  const database = createClient(config);
   // Off by default in SQLite, and set per connection: without it REFERENCES is only decoration.
-  database.exec("PRAGMA foreign_keys = ON");
-  // Write-ahead logging: readers do not wait for writers, and a crash cannot corrupt the file.
-  if (path !== ":memory:") database.exec("PRAGMA journal_mode = WAL");
-  database.exec(SCHEMA);
+  await database.execute("PRAGMA foreign_keys = ON");
+  // Write-ahead logging, for a local file only: readers do not wait for writers, and a crash
+  // cannot corrupt the file. Turso manages its own storage, and RAM has no file to log.
+  if (config.url.startsWith("file:")) await database.execute("PRAGMA journal_mode = WAL");
+  await database.executeMultiple(SCHEMA);
   return database;
 }

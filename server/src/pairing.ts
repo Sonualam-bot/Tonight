@@ -21,10 +21,10 @@ export type CreatedInvite = {
  * @param now - The current time, passed in so tests can control it.
  * @returns A's secret token and the invite code to share.
  */
-export function createInvite(store: PairStore, now: Date): CreatedInvite {
+export async function createInvite(store: PairStore, now: Date): Promise<CreatedInvite> {
   const pair: Pair = {
     id: randomUUID(),
-    inviteCode: generateUniqueInviteCode(store),
+    inviteCode: await generateUniqueInviteCode(store),
     inviteCodeExpiresAt: new Date(now.getTime() + INVITE_CODE_LIFETIME_MS),
     status: "waiting_for_partner",
     playerAToken: randomUUID(),
@@ -33,7 +33,7 @@ export function createInvite(store: PairStore, now: Date): CreatedInvite {
     endedAt: null,
   };
 
-  store.savePair(pair);
+  await store.savePair(pair);
 
   return {
     playerToken: pair.playerAToken,
@@ -57,39 +57,39 @@ export type JoinResult =
  * @param now - The current time, passed in so tests can control it.
  * @returns B's new token, or the reason the join was refused.
  */
-export function joinWithCode(
+export async function joinWithCode(
   store: PairStore,
   typedCode: string,
   existingToken: string | null,
   now: Date,
-): JoinResult {
-  const pair = store.findPairByInviteCode(normalizeInviteCode(typedCode));
+): Promise<JoinResult> {
+  const pair = await store.findPairByInviteCode(normalizeInviteCode(typedCode));
   if (pair === undefined) return { ok: false, reason: "code_not_found" };
 
-  const refusal = findJoinRefusal(store, pair, existingToken, now);
+  const refusal = await findJoinRefusal(store, pair, existingToken, now);
   if (refusal !== null) return { ok: false, reason: refusal };
 
-  cancelOwnPendingInvite(store, existingToken, now);
+  await cancelOwnPendingInvite(store, existingToken, now);
 
   const playerToken = randomUUID();
-  store.savePair({ ...pair, playerBToken: playerToken, status: "paired" });
+  await store.savePair({ ...pair, playerBToken: playerToken, status: "paired" });
   return { ok: true, playerToken };
 }
 
 /** @returns Why this player may not join this pair, or `null` if they may. */
-function findJoinRefusal(
+async function findJoinRefusal(
   store: PairStore,
   pair: Pair,
   existingToken: string | null,
   now: Date,
-): JoinRefusal | null {
+): Promise<JoinRefusal | null> {
   if (pair.status === "ended") return "invite_ended";
   if (pair.status === "paired") return "code_already_used";
   if (now >= pair.inviteCodeExpiresAt) return "code_expired";
   if (existingToken === pair.playerAToken) return "own_invite";
 
   const currentPair =
-    existingToken === null ? undefined : store.findPairByPlayerToken(existingToken);
+    existingToken === null ? undefined : await store.findPairByPlayerToken(existingToken);
   if (currentPair?.status === "paired") return "already_paired";
 
   return null;
@@ -99,23 +99,23 @@ function findJoinRefusal(
  * Ends the joining player's own unused invite, if they have one.
  * Safe to do automatically: no other person is in that pair.
  */
-function cancelOwnPendingInvite(
+async function cancelOwnPendingInvite(
   store: PairStore,
   existingToken: string | null,
   now: Date,
-): void {
+): Promise<void> {
   if (existingToken === null) return;
 
-  const ownPair = store.findPairByPlayerToken(existingToken);
+  const ownPair = await store.findPairByPlayerToken(existingToken);
   if (ownPair?.status !== "waiting_for_partner") return;
 
-  store.savePair({ ...ownPair, status: "ended", endedAt: now });
+  await store.savePair({ ...ownPair, status: "ended", endedAt: now });
 }
 
 /** Generates invite codes until one is not used by any pair, past or present. */
-function generateUniqueInviteCode(store: PairStore): string {
+async function generateUniqueInviteCode(store: PairStore): Promise<string> {
   let code = generateInviteCode();
-  while (store.findPairByInviteCode(code) !== undefined) {
+  while ((await store.findPairByInviteCode(code)) !== undefined) {
     code = generateInviteCode();
   }
   return code;
@@ -137,14 +137,14 @@ export type LeaveResult =
  * @param now - The current time.
  * @returns The pair as it is after leaving, or a refusal if the token matches no pair.
  */
-export function leavePair(store: PairStore, token: string, now: Date): LeaveResult {
-  const pair = store.findPairByPlayerToken(token);
+export async function leavePair(store: PairStore, token: string, now: Date): Promise<LeaveResult> {
+  const pair = await store.findPairByPlayerToken(token);
   if (pair === undefined) return { ok: false, reason: "unknown_player" };
 
   // Already ended: keep the first endedAt, so a retry never rewrites history.
   if (pair.status === "ended") return { ok: true, pair };
 
   const ended: Pair = { ...pair, status: "ended", endedAt: now };
-  store.savePair(ended);
+  await store.savePair(ended);
   return { ok: true, pair: ended };
 }

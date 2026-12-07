@@ -13,6 +13,7 @@ import {
 import type { PairStore } from "./pair-store.ts";
 import type { Presence } from "./presence.ts";
 import { sendMessage } from "./send.ts";
+import type { SerialQueue } from "./serial-queue.ts";
 
 /** The server state every connection shares, created once in `index.ts`. */
 export type ConnectionDeps = {
@@ -22,6 +23,8 @@ export type ConnectionDeps = {
   gameStore: GameStore;
   /** Which sockets are open for each player. */
   presence: Presence<WebSocket>;
+  /** The server's one queue: every message that touches the stores waits its turn here. */
+  queue: SerialQueue;
 };
 
 /**
@@ -31,21 +34,48 @@ export type ConnectionDeps = {
  * @param deps - The shared server state.
  */
 export function handleConnection(socket: WebSocket, deps: ConnectionDeps): void {
-  const { store, gameStore, presence } = deps;
+  const { store, gameStore, presence, queue } = deps;
   console.log("client connected");
 
   // The token this socket said hello with; null until then. One per connection (a closure).
   let playerToken: string | null = null;
 
   socket.on("message", (raw) => {
-    const message = parseClientMessage(raw.toString());
+    // Queued, so messages run one at a time and in the order they arrived: a hello is
+    // finished before the leave sent right after it.
+    queue.run(() => respondTo(raw.toString())).catch((error: unknown) => {
+      // The database was unreachable, or a bug: tell this client, and keep the server up.
+      console.error("message failed:", error);
+      sendMessage(socket, { type: "error", reason: "server_error" });
+    });
+  });
+
+  socket.on("error", (error) => {
+    // One client's error must never crash the server for everyone.
+    console.warn(`client error: ${error.message}`);
+  });
+
+  socket.on("close", () => {
+    if (playerToken !== null) {
+      const token = playerToken;
+      presence.remove(token, socket);
+      queue.run(() => tellPartner(token)).catch((error: unknown) => {
+        console.error("could not tell the partner about a disconnect:", error);
+      });
+    }
+    console.log("client disconnected");
+  });
+
+  /** Handles one raw message from this socket and carries out what should happen. */
+  async function respondTo(raw: string): Promise<void> {
+    const message = parseClientMessage(raw);
 
     if (message === null) {
       sendMessage(socket, { type: "error", reason: "invalid_message" });
       return;
     }
 
-    const outcome = handleMessage(message, {
+    const outcome = await handleMessage(message, {
       senderToken: playerToken,
       store,
       gameStore,
@@ -62,7 +92,7 @@ export function handleConnection(socket: WebSocket, deps: ConnectionDeps): void 
         // Only a known player is registered: an unknown token has no partner to tell.
         if (message.type === "hello" && outcome.messages[0]?.type === "pair_state") {
           identifyAs(message.playerToken);
-          tellPartner(message.playerToken);
+          await tellPartner(message.playerToken);
         }
         return;
       }
@@ -79,20 +109,7 @@ export function handleConnection(socket: WebSocket, deps: ConnectionDeps): void 
         pushGameStateToBoth(outcome.pair, outcome.record, presence);
         return;
     }
-  });
-
-  socket.on("error", (error) => {
-    // One client's error must never crash the server for everyone.
-    console.warn(`client error: ${error.message}`);
-  });
-
-  socket.on("close", () => {
-    if (playerToken !== null) {
-      presence.remove(playerToken, socket);
-      tellPartner(playerToken);
-    }
-    console.log("client disconnected");
-  });
+  }
 
   /**
    * Records that this socket belongs to `token`, replacing any earlier hello on it,
@@ -105,8 +122,8 @@ export function handleConnection(socket: WebSocket, deps: ConnectionDeps): void 
   }
 
   /** Pushes the partner a fresh `pair_state`, because this player's presence just changed. */
-  function tellPartner(token: string): void {
-    const pair = store.findPairByPlayerToken(token);
+  async function tellPartner(token: string): Promise<void> {
+    const pair = await store.findPairByPlayerToken(token);
     if (pair !== undefined) pushPairStateToPartner(pair, token, presence);
   }
 }

@@ -31,21 +31,26 @@ export type PlayResult =
 
 /**
  * Applies one player's action to their pair's active game, and saves the result.
- * "start" with no active game creates one. Find-or-create runs in one synchronous step,
- * so two Starts can never create two games: Node finishes one message before the next.
+ * "start" with no active game creates one. This reads, changes and saves, so it must not
+ * interleave with another action for the same pair: the caller runs it through the serial
+ * queue. If that ever slips, the unique index still refuses a second active game.
  *
  * @param deps - Stores, clock and factories.
  * @param token - The acting player's token.
  * @param action - What they did.
  * @returns The pair and updated game, or why the action was refused.
  */
-export function playerAction(deps: PlayDeps, token: string, action: PlayerAction): PlayResult {
-  const pair = deps.pairStore.findPairByPlayerToken(token);
+export async function playerAction(
+  deps: PlayDeps,
+  token: string,
+  action: PlayerAction,
+): Promise<PlayResult> {
+  const pair = await deps.pairStore.findPairByPlayerToken(token);
   if (pair === undefined) return { ok: false, reason: "unknown_player" };
   if (pair.status !== "paired") return { ok: false, reason: "not_paired" };
 
   const record =
-    deps.gameStore.findActiveGame(pair.id) ??
+    (await deps.gameStore.findActiveGame(pair.id)) ??
     (action.type === "start" ? newGameRecord(deps, pair) : undefined);
   if (record === undefined) return { ok: false, reason: "no_active_game" };
 
@@ -53,7 +58,7 @@ export function playerAction(deps: PlayDeps, token: string, action: PlayerAction
   if (!result.ok) return { ok: false, reason: result.reason };
 
   const updated: GameRecord = { ...record, game: result.game };
-  deps.gameStore.saveGame(updated);
+  await deps.gameStore.saveGame(updated);
   return { ok: true, pair, record: updated };
 }
 
@@ -64,8 +69,11 @@ export function playerAction(deps: PlayDeps, token: string, action: PlayerAction
  * @param pairId - The pair that ended.
  * @returns The cancelled game, or `undefined` if no game was being played.
  */
-export function cancelActiveGame(gameStore: GameStore, pairId: string): GameRecord | undefined {
-  const active = gameStore.findActiveGame(pairId);
+export async function cancelActiveGame(
+  gameStore: GameStore,
+  pairId: string,
+): Promise<GameRecord | undefined> {
+  const active = await gameStore.findActiveGame(pairId);
   if (active === undefined) return undefined;
 
   const result = applyEvent(active.game, { type: "cancel" });
@@ -73,7 +81,7 @@ export function cancelActiveGame(gameStore: GameStore, pairId: string): GameReco
   if (!result.ok) throw new Error(`cancel was refused: ${result.reason}`);
 
   const cancelled: GameRecord = { ...active, game: result.game };
-  gameStore.saveGame(cancelled);
+  await gameStore.saveGame(cancelled);
   return cancelled;
 }
 
@@ -84,8 +92,11 @@ export function cancelActiveGame(gameStore: GameStore, pairId: string): GameReco
  * @param pairId - The pair.
  * @returns The newest game, or `undefined` if the pair never played.
  */
-export function latestGame(gameStore: GameStore, pairId: string): GameRecord | undefined {
-  return gameStore.findGamesByPair(pairId).at(-1);
+export async function latestGame(
+  gameStore: GameStore,
+  pairId: string,
+): Promise<GameRecord | undefined> {
+  return (await gameStore.findGamesByPair(pairId)).at(-1);
 }
 
 /**

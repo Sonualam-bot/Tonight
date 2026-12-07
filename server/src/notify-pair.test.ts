@@ -23,19 +23,19 @@ function recordingSocket(): RecordingSocket {
 }
 
 /** Creates a pair, joins it, and returns the stored pair and both tokens. */
-function setUpPairedPair() {
+async function setUpPairedPair() {
   const store = createInMemoryPairStore();
-  const invite = createInvite(store, NOW);
-  const join = joinWithCode(store, invite.inviteCode, null, NOW);
+  const invite = await createInvite(store, NOW);
+  const join = await joinWithCode(store, invite.inviteCode, null, NOW);
   if (!join.ok) throw new Error("setup failed: join was refused");
 
-  const pair = store.findPairByPlayerToken(invite.playerToken)!;
+  const pair = (await store.findPairByPlayerToken(invite.playerToken))!;
   return { pair, tokenA: invite.playerToken, tokenB: join.playerToken };
 }
 
 describe("pushPairStateTo", () => {
-  it("sends to every open socket of the player", () => {
-    const { pair, tokenA } = setUpPairedPair();
+  it("sends to every open socket of the player", async () => {
+    const { pair, tokenA } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
     const phone = recordingSocket();
     const laptop = recordingSocket();
@@ -48,8 +48,8 @@ describe("pushPairStateTo", () => {
     expect(laptop.received).toEqual([expect.objectContaining({ type: "pair_state" })]);
   });
 
-  it("does nothing for a player who is offline", () => {
-    const { pair, tokenA } = setUpPairedPair();
+  it("does nothing for a player who is offline", async () => {
+    const { pair, tokenA } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
 
     expect(() => pushPairStateTo(pair, tokenA, presence)).not.toThrow();
@@ -57,8 +57,8 @@ describe("pushPairStateTo", () => {
 });
 
 describe("pushPairStateToPartner", () => {
-  it("tells B that A came online, and sends nothing to A", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("tells B that A came online, and sends nothing to A", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
     const socketA = recordingSocket();
     const socketB = recordingSocket();
@@ -73,8 +73,8 @@ describe("pushPairStateToPartner", () => {
     expect(socketA.received).toEqual([]);
   });
 
-  it("tells B that A went offline", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("tells B that A went offline", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
     const socketA = recordingSocket();
     const socketB = recordingSocket();
@@ -89,10 +89,10 @@ describe("pushPairStateToPartner", () => {
     ]);
   });
 
-  it("sends nothing while nobody has joined", () => {
+  it("sends nothing while nobody has joined", async () => {
     const store = createInMemoryPairStore();
-    const invite = createInvite(store, NOW);
-    const pair = store.findPairByPlayerToken(invite.playerToken)!;
+    const invite = await createInvite(store, NOW);
+    const pair = (await store.findPairByPlayerToken(invite.playerToken))!;
     const presence = createPresence<RecordingSocket>();
     const socketA = recordingSocket();
     presence.add(invite.playerToken, socketA);
@@ -104,8 +104,8 @@ describe("pushPairStateToPartner", () => {
 });
 
 describe("pushPairStateToBoth", () => {
-  it("tells waiting A that B joined, each with their own view", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("tells waiting A that B joined, each with their own view", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
     const socketA = recordingSocket();
     const socketB = recordingSocket();
@@ -122,8 +122,8 @@ describe("pushPairStateToBoth", () => {
     ]);
   });
 
-  it("never sends any token", () => {
-    const { pair, tokenA, tokenB } = setUpPairedPair();
+  it("never sends any token", async () => {
+    const { pair, tokenA, tokenB } = await setUpPairedPair();
     const presence = createPresence<RecordingSocket>();
     const socketA = recordingSocket();
     presence.add(tokenA, socketA);
