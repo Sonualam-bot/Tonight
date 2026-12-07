@@ -22,6 +22,13 @@ export function createRequestHandler(
 ) {
   return async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     try {
+      // Liveness only: "the process is up". No database, no queue, so it answers at once even
+      // when the database is slow. Used by the uptime monitor that keeps the host awake, and by
+      // the client to start waking the server. HEAD is answered too; Node drops the body for it.
+      if ((request.method === "GET" || request.method === "HEAD") && request.url === "/health") {
+        return sendJson(response, 200, { ok: true });
+      }
+
       if (request.method === "POST" && request.url === "/pairs") {
         const reply = await queue.run(() => handleCreatePair(store, new Date()));
         return sendJson(response, reply.status, reply.body);
