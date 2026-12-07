@@ -5,6 +5,7 @@
   "description": "",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "start": "node src/index.ts",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "test:watch": "vitest"

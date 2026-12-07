@@ -25,6 +25,9 @@
     "url": "https://github.com/Sonualam-bot/Tonight/issues"
   },
   "homepage": "https://github.com/Sonualam-bot/Tonight#readme",
+  "engines": {
+    "node": ">=24"
+  },
   "devDependencies": {
     "typescript": "~6.0.3"
   },
