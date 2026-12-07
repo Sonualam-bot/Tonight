@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { JoinPairResponse } from "@tonight/shared";
+import { WakingHint } from "../components/waking-hint.tsx";
 import { createPair, joinPair } from "../http/pairs-api.ts";
 
 /** Every reason a join can be refused, as the server names it. */
@@ -115,6 +116,8 @@ export function StartScreen({ onPairStarted }: StartScreenProps) {
           {pending === "join" ? "Joining..." : "Join"}
         </button>
       </form>
+
+      {isBusy && <WakingHint />}
 
       {error !== null && (
         <p className="alert" role="alert">

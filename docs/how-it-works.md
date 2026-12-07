@@ -71,7 +71,10 @@ How data moves through Tonight, with every file involved. This file is updated a
 | `client/src/storage/player-token.ts` | Saves, loads and forgets the token in localStorage. Never throws. |
 | `client/src/http/pairs-api.ts` | `createPair` and `joinPair`: HTTP calls to the pairing endpoints. Network failures return `null`; never throws. |
 | `client/src/config.ts` | The server's WebSocket address. |
-| `client/vite.config.ts` | In dev, proxies `/pairs` to the server so the browser sees one origin (no CORS). |
+| `client/src/http/wake-server.ts` | `wakeServer()`: called once from `main.tsx`. A fire-and-forget `GET /health`, so the sleeping free server starts waking before a new player (no token, so no WebSocket yet) taps Create invite. Failures are ignored. |
+| `client/src/components/waking-hint.tsx` | Renders nothing for 3 s, then "Waking up the server...". Shown under "Connecting..." and while Create or Join is pending. Its clock starts on mount and stops on unmount, so it needs no on/off prop. |
+| `client/vite.config.ts` | In dev, proxies `/pairs` and `/health` to the server so the browser sees one origin (no CORS). |
+| `client/vercel.json` | The same job in production: Vercel rewrites `/pairs`, `/pairs/join` and `/health` to the server on Render. The WebSocket goes straight to Render (`VITE_SERVER_URL`), because a rewrite cannot carry it. |
 
 ## Flow 1: Create a pair (`POST /pairs`)
 

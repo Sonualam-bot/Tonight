@@ -1,4 +1,5 @@
 import type { GameView } from "@tonight/shared";
+import { WakingHint } from "./components/waking-hint.tsx";
 import { useHeldResults } from "./hooks/use-held-results.ts";
 import { OnlineContext } from "./hooks/use-is-online.ts";
 import { useSession, type SessionHandle } from "./hooks/use-session.ts";
@@ -109,6 +110,7 @@ function ConnectingScreen() {
       <p className="status" role="status">
         Connecting...
       </p>
+      <WakingHint />
     </main>
   );
 }
