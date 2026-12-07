@@ -417,3 +417,29 @@ Things to notice:
 - **Where the data lives.** Locally a file, `server/data/tonight.db`. On the host, Turso (`DATABASE_URL`, `DATABASE_AUTH_TOKEN`), so a sleeping or redeployed server loses nothing.
 - **One active game per pair** is enforced twice: in code, and by the partial unique index `one_active_game_per_pair` in the database.
 - The database holds every token, so `server/data/` is in `.gitignore`, and the Turso token is only ever an environment variable.
+
+## Deployment
+
+Three free services, one job each:
+
+```mermaid
+flowchart LR
+    B[Browser] -- "page, /pairs, /health (HTTPS)" --> V[Vercel: static client + rewrites]
+    V -- "rewrite /pairs, /pairs/join, /health" --> R[Render: Node server, Singapore]
+    B -- "WebSocket (wss), direct" --> R
+    R -- "SQL over the network" --> T[(Turso: SQLite, Tokyo)]
+    U[Uptime monitor] -- "GET /health every few minutes" --> R
+```
+
+| Piece | Where | Settings |
+|---|---|---|
+| Client | Vercel, Root Directory `client` | `VITE_SERVER_URL=wss://<server>.onrender.com`, baked into the bundle at build time, so changing it needs a redeploy. `vercel.json` rewrites the HTTP routes, so the browser only talks to its own origin (no CORS). |
+| Server | Render, free web service, repo root | Build `npm ci` (at the root, so the `@tonight/shared` link exists). Start `npm start -w server`: plain `node src/index.ts`, Node 24 strips the types. `PORT` is set by Render; `DATABASE_URL` and `DATABASE_AUTH_TOKEN` point at Turso. Health check path `/health`. |
+| Database | Turso | Checked with `server/scripts/check-database.ts`: tables created, foreign keys enforced. |
+
+Things to notice:
+- **Why not all on Vercel.** Its functions are short-lived copies that cannot hold our socket map, keep sockets open all evening, or keep a file. Vercel serves the static client; one long-running process on Render holds the sockets.
+- **Sleeping.** Render's free plan sleeps after 15 quiet minutes and takes about a minute to wake. An uptime monitor calling `/health` keeps it awake; `wakeServer()` and `WakingHint` cover the times it sleeps anyway. Sleeping loses nothing, because the data is in Turso.
+- **Config from the environment** (twelve-factor): the same code runs locally and on the host; only `PORT`, `DATABASE_URL`, `DATABASE_AUTH_TOKEN` and `VITE_SERVER_URL` differ.
+- **Latency.** Render (Singapore) to Turso (Tokyo) is a few tens of milliseconds per query, and a message makes 2 to 4 queries. Moving the database closer is a settings change, not a code change.
+

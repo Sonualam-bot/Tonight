@@ -2,6 +2,8 @@
 
 **One small game for two people, every night, even when they can't be in the same place.**
 
+> **Live demo:** [tonight-swart.vercel.app](https://tonight-swart.vercel.app/). Open it on two phones (or a laptop and a private window): one creates an invite, the other joins with the code. The server runs on a free plan, so the first visit after a quiet spell can take up to a minute while it wakes.
+>
 > **Status:** In progress, started November 2026. This README describes the design and the plan. The checklist at the bottom shows what is built so far.
 
 ---
@@ -147,7 +149,7 @@ The server owns the game state instead of each browser, for four reasons:
 - [x] Results screen (tap-to-flip reveal, then the score)
 - [x] SQLite storage, so pairs and games survive a server restart (contract-tested against the in-memory stores)
 - [x] Async storage on `@libsql/client`: a local file in dev, Turso when hosted; a serial queue keeps one message at a time
-- [ ] Deploy and live demo link
+- [x] Deploy and live demo link: client on Vercel, server on Render (free), database on Turso, all $0
 - [ ] AI-generated questions from both partners' preferences, with a fixed question bank as fallback
   - Interests picked from a fixed list of chips, never free text
   - Questions generated per interest, not per couple, and stored on the server, so nothing personal is sent to the AI
